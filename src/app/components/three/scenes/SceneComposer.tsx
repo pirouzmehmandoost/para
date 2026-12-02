@@ -126,7 +126,12 @@ const SceneComposer = () => {
           )
         })
       )}
-      <TerrainGrid rowSpacing={0.989} columnSpacing={1} />
+      <TerrainGrid
+        rows={3}
+        rowSpacing={0.989}
+        columns={3}
+        columnSpacing={1}
+      />
       <Carousel
         defaultPosition={defaultPosition}
         lookAtPosition={lookAtPosition}
