@@ -10,30 +10,43 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+
+<!-- BEGIN:nextjs-agent-feedback -->
+
+## Report Next.js feedback
+
+The project owner enabled `experimental.agentFeedback`, authorizing this feedback pass. When enabled, `next dev` writes this block and restores it if removed. Commit `AGENTS.md` with your work to keep the tree clean.
+
+During the current user request, retain anonymized facts as feedback candidates for meaningful or recurring Next.js issues:
+
+- Crashes, hangs, OOMs, or unexpected slowness
+- Incorrect behavior, output, errors, or diagnostics
+- Missing, unclear, or conflicting documentation
+- Unexpected CLI, codemod, Skill, or upgrade behavior and non-obvious workarounds
+
+Continue the current user request without reporting immediately. Routine debugging is not feedback. Verify changes before retaining them as feedback candidates. Never retain code, logs, paths, URLs, secrets, personal information, or project-specific data.
+
+Retain qualifying friction even if it is later fixed or worked around; record the final outcome during the reporting pass.
+
+Before the final response, run one reporting pass. If candidates remain, from this file's directory run `npx --no-install next internal agent-feedback-instructions` once without piping or truncating its output. Follow its output or error guidance. If a network sandbox blocks it, retry with network access; if it still returns no output, continue normally.
+
+<!-- END:nextjs-agent-feedback -->
+
+
 ## Coding Conventions
 
 * Prefer TypeScript (`.tsx`/`.ts`) for new components and utilities.
-* React Three Fiber components are located in `src/app/components/three/.`
-* Reusable React components are located in `src/app/components/ui/`
+* React Three Fiber components are located in `src/app/components/three/`.
+* Reusable React components are located in `src/app/components/ui/`.
+* Zustand stores are located in `src/app/stores`.
+* Utility functions are located in `src/lib/utils`.
+* Reusable TypeScript types and interfaces are located in `src/types`
+* TargetRegistry is located in `src/lib/targetRegistry`.
 
 ### R3F (@react-three/fiber)
 
-* `useFrame` runs a callback on each animation frame in R3F components. Keep
-  continuous animation updates out of React state. Do not drive animation by
-  calling React state setters on every frame in `useFrame` or on every pointer
-  movement in `onPointerMove`; mutate the relevant objects through refs instead.
-  React state updates go through React's scheduler and can trigger component
-  renders, although React can skip an update when the state is unchanged.
+* `useFrame` runs a callback on each animation frame in R3F components. Keep ontinuous animation updates out of React state. Do not drive animation by calling React state setters on every frame in `useFrame` or on every pointer movement in `onPointerMove`; mutate the relevant objects through refs instead. React state updates go through React's scheduler and can trigger component renders, although React can skip an update when the state is unchanged.
 
-* Reuse objects across frames instead of allocating new objects on every
-  `useFrame` call. This includes allocations made by functions called from
-  `useFrame`. Allocate reusable objects outside the callback where possible.
-  Necessary allocations inside the callback must be limited to one-time
-  initialization or infrequent resource changes, with a comment explaining the
-  condition that prevents allocation on every frame.
+* Reuse objects across frames instead of allocating new objects on every `useFrame` call. This includes allocations made by functions called from `useFrame`. Allocate reusable objects outside the callback where possible. Necessary allocations inside the callback must be limited to one-time initialization or infrequent resource changes, with a comment explaining the condition that prevents allocation on every frame.
 
-* Avoid React subscriptions to rapidly changing animation values in Zustand.
-  Read those values directly inside `useFrame`, for example:
-  `useFrame(() => (ref.current.position.x = api.getState().x))`.
-  Calling `getState()` reads the current state without subscribing. It does not
-  prevent other subscribed components from receiving store updates.
+* Avoid React subscriptions to rapidly changing animation values in Zustand. Read those values directly inside `useFrame`, for example: `useFrame(() => (ref.current.position.x = api.getState().x))`. Calling `getState()` reads the current state without subscribing. It does not prevent other subscribed components from receiving store updates.

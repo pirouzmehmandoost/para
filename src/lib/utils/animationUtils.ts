@@ -1,43 +1,44 @@
-import { DoubleSide, Euler, Mesh, Group, MeshPhysicalMaterial, PerspectiveCamera, Vector3 } from 'three'
-import { spring3 } from 'math/time'
+import { Euler, Group, InstancedMesh, Matrix4, Mesh, Object3D, PerspectiveCamera, Vector3 } from 'three'
 import type { Spring } from 'math/time'
 import type { Vec3 } from 'math'
+import { spring3 } from 'math/time'
 import type { Transform3 } from '../../types/transform3'
-import { easing } from 'maath'
-import { EPSILON_10e4 } from './validation'
+import { EPSILON_10e4 } from '../constants/epsilon'
+import { validate3DTransform, validate3Tuple, validateTransform3 } from './validation'
 
-const scaleSprings = new WeakMap<Mesh | Group, Spring<Vec3>>()
-const scaleGoal: Vec3 = [0, 0, 0]
+const _scaleSprings = new WeakMap<Mesh | Group, Spring<Vec3>>()
+const _scaleTarget: Vec3 = [0, 0, 0]
+const _setInstanceRotation_scratchContainer = new Object3D()
 
-function setScaleSprings(target: Mesh | Group): Spring<Vec3> {
-  let state = scaleSprings.get(target)
+function _setScaleSprings(target: Mesh | Group): Spring<Vec3> {
+  let state = _scaleSprings.get(target)
   if (state === undefined) {
     state = spring3.create([target.scale.x, target.scale.y, target.scale.z])
-    scaleSprings.set(target, state)
+    _scaleSprings.set(target, state)
   }
   return state
 }
 
-export const angleDelta = (a: number, b: number): number => {
-  return Math.atan2(Math.sin(a - b), Math.cos(a - b))
-}
+export const angleDelta = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b))
 
-export const eulerDistance = (current: Euler | Transform3, target: Euler | Transform3): number => {
-  return Math.abs(angleDelta(current.x, target.x)) +
-    Math.abs(angleDelta(current.y, target.y)) +
-    Math.abs(angleDelta(current.z, target.z))
-}
+export const eulerDistance = (
+  current: Euler | Transform3, target: Euler | Transform3
+): number => (
+  Math.abs(angleDelta(current.x, target.x)) +
+  Math.abs(angleDelta(current.y, target.y)) +
+  Math.abs(angleDelta(current.z, target.z))
+)
 
 export const fitToPerspectiveCameraFrustum = (
   camera: PerspectiveCamera,
-  sizeVector: Vector3,
-  scaleVector: Vector3,
-  target: Mesh | Group,
-  targetScale: number,
-  isCallerReactEffect: boolean = false,
+  sizeVector: Vector3, // bounding box dimensions of target. 
+  scaleVector: Vector3, // scale of target.
+  target: Mesh | Group, 
+  targetScale: number, // multiplier for adjusting scale.
+  isCallerReactEffect: boolean = false, // set to true if this function is invoked by a React effect. 
   frameDelta: number = 0.08,
-  zOffset?: number,
-  smoothTime: number = 0.3,
+  zOffset?: number, // distance on z-axis between target and camera.
+  smoothTime: number = 0.3, // this value is ignored when isCallerReactEffect === true
 ): void => {
 
   const cameraDistanceZ: number = typeof zOffset === 'number' ? zOffset : 1
@@ -56,57 +57,75 @@ export const fitToPerspectiveCameraFrustum = (
 
   scaleVector.set(scaleFactor, scaleFactor, scaleFactor)
 
+  // Older implementations imported easing from 'maath' to call easing.damp3().
+  // Current implementation imports spring3 and damp from 'math' to call spring3.damp()
   if (target.scale.distanceTo(scaleVector) > EPSILON_10e4) {
     // easing.damp3(target.scale, scaleVector, 0.3, frameDelta)
-    const state = setScaleSprings(target)
-    scaleGoal[0] = scaleFactor
-    scaleGoal[1] = scaleFactor
-    scaleGoal[2] = scaleFactor
-    spring3.damp(state, scaleGoal, smoothTime, frameDelta)
+    const state = _setScaleSprings(target)
+    _scaleTarget[0] = scaleFactor
+    _scaleTarget[1] = scaleFactor
+    _scaleTarget[2] = scaleFactor
+    spring3.damp(state, _scaleTarget, smoothTime, frameDelta)
     target.scale.set(state.value[0], state.value[1], state.value[2])
   }
 }
 
-export function easeMaterialProperties(
-  current: MeshPhysicalMaterial,
-  target: MeshPhysicalMaterial,
-  frameDelta: number
-) {
-  if (!target || !current) return
-
-  if (Math.abs(current.bumpScale - target.bumpScale) > EPSILON_10e4) easing.damp(current, "bumpScale", target.bumpScale, 0.3, frameDelta)
-
-  if (Math.abs(current.clearcoat - target.clearcoat) > EPSILON_10e4) easing.damp(current, "clearcoat", target.clearcoat, 0.3, frameDelta)
-
-  if (Math.abs(current.clearcoatRoughness - target.clearcoatRoughness) > EPSILON_10e4) easing.damp(current, "clearcoatRoughness", target.clearcoatRoughness, 0.3, frameDelta)
-
-  if (!current.color.equals(target.color)) easing.dampC(current.color, target.color, 0.3, frameDelta)
-
-  if (Math.abs(current.ior - target.ior) > EPSILON_10e4) easing.damp(current, "ior", target.ior, 0.3, frameDelta)
-
-  if (Math.abs(current.roughness - target.roughness) > EPSILON_10e4) easing.damp(current, "roughness", target.roughness, 0.3, frameDelta)
-}
-
-export function updateMaterialCacheParameters(
-  material: MeshPhysicalMaterial,
-  target: MeshPhysicalMaterial
+// set3DTransform sets a Vector3-like object (Euler and Vector3) or a 3-tuple. 
+export function set3DTransform(
+  value: unknown,
+  target: Vector3 | Euler, // the object to mutate
 ): void {
-  if (!target || !material) return
+  if (!value || !target) return
+  if (!validate3DTransform(value)) return
+  if (
+    !(target instanceof Euler) && 
+    !(target instanceof Vector3)
+  ) return
 
-  if (material.side !== target.side) {
-    material.side = target.side ?? DoubleSide
-    material.needsUpdate = true
+  if (validate3Tuple(value)) {
+    if (value[0] !== target.x || value[1] !== target.y || value[2] !== target.z) {
+      target.set(value[0], value[1], value[2])
+    }
+    return
   }
-  if (material?.bumpMap?.uuid && material.bumpMap.uuid !== target.bumpMap?.uuid) {
-    material.bumpMap = target?.bumpMap
-    material.needsUpdate = true
+
+  if (value instanceof Euler || value instanceof Vector3) {
+    if (validate3DTransform(value)) {
+      if (value.x !== target.x || value.y !== target.y || value.z !== target.z) {
+        target.set(value.x, value.y, value.z)
+      }
+    }
+    return
   }
-  if (material?.map?.uuid && material.map.uuid !== target.map?.uuid) {
-    material.map = target?.map
-    material.needsUpdate = true
-  }
-  if (material?.roughnessMap?.uuid && material.roughnessMap.uuid !== target.roughnessMap?.uuid) {
-    material.roughnessMap = target.roughnessMap
-    material.needsUpdate = true
+
+  if (validateTransform3(value)) {
+    if (value.x !== target.x || value.y !== target.y || value.z !== target.z) {
+      target.set(value.x, value.y, value.z)
+    }
   }
 }
+
+export function setInstanceRotation(
+  instancedMesh: InstancedMesh,
+  instanceID: number,
+  instanceMatrix: Matrix4,
+  axis: Vector3,
+  angleAmount: number
+): void {
+  if (!instancedMesh || !(instancedMesh instanceof InstancedMesh)) return
+  if (!axis || !(axis instanceof Vector3)) return
+  if (typeof angleAmount !== 'number' || Number.isNaN(angleAmount)) return
+  if (typeof instanceID !== 'number' || Number.isNaN(instanceID)) return
+
+  instancedMesh.getMatrixAt(instanceID, instanceMatrix)
+  instanceMatrix.decompose(
+    _setInstanceRotation_scratchContainer.position,
+    _setInstanceRotation_scratchContainer.quaternion,
+    _setInstanceRotation_scratchContainer.scale
+  )
+  _setInstanceRotation_scratchContainer.rotateOnAxis(axis, angleAmount)
+  _setInstanceRotation_scratchContainer.updateMatrix()
+  instancedMesh.setMatrixAt(instanceID, _setInstanceRotation_scratchContainer.matrix)
+  instancedMesh.instanceMatrix.needsUpdate = true
+}
+

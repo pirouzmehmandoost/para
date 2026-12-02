@@ -5,7 +5,7 @@
       "@public/*": ["./public/*"],
       "@db/*": ["./src/db/*"],
       "@utils/*": ["./src/lib/utils/*"],
-      "@configs/*": ["./src/lib/configs/*"],
+      "@constants/*": ["./src/lib/constants/*"],
       "@targetRegistry": ["./src/lib/targetRegistry/TargetRegistry.ts"],
       "@api/*": ["./src/app/api/*"],
       "@stores/*": ["./src/app/stores/*"],

@@ -1,28 +1,9 @@
-import type { TextureType } from '../../types/material'
-
-export const EPSILON_10e2: number = 10e-2 // 0.1
-export const EPSILON_10e3: number = 10e-3 // 0.01
-export const EPSILON_3e3: number = 3e-3 // 0.003
-export const EPSILON_10e4: number = 10e-4 // 0.001
-export const EPSILON_1e7: number = 1e-7 // 0.0000001 
-
-export function validateNumberArray(value: unknown): value is number[] {
-  if (!Array.isArray(value) || value.length !== 3) return false
-  for (let i = 0; i < 3; i++) {
-    const item = value[i]
-    if (
-      typeof item !== 'number' ||
-      Number.isNaN(item) ||
-      item === Infinity ||
-      item === -Infinity
-    ) return false
-  }
-  return true
-}
+import type { TextureKey } from '../../types/textureKey'
+import type { Transform3 } from '../../types/transform3'
 
 // Returns true if a string is a valid texture map type.
 // Compared against all known texture map types for all Materials.
-export function validateTextureMapType(mapType: string): mapType is TextureType {
+export function validateTextureMapType(mapType: string): mapType is TextureKey {
   switch (mapType) {
     case 'alphaMap':
     case 'anisotropyMap':
@@ -53,21 +34,38 @@ export function validateTextureMapType(mapType: string): mapType is TextureType 
   return false
 }
 
-// Returns true if a number is a valid integer between 0 and 255.
-// Used to validate color channel values before modifying elements of a Uint8Array.
-export const validate8BitChannelValue = (value: number): boolean =>
-  (Number.isInteger(value) && (value >= 0 && value <= 255))
+// returns true if a value number and not NaN or ±Infinity
+export function validateNumeric(value: unknown): value is number {
+  return (typeof value === 'number') && (!Number.isNaN(value)) && (value !== Infinity && value !== -Infinity)
+}
 
-// Returns true for integer values 512, 1024, 2048, or 4096.
-export const validateTextureResolution = (value: number): boolean => {
-  if (!Number.isInteger(value)) return false
-  switch(value) {
-    case 512:
-    case 1024:
-    case 2048:
-    case 4096:
-      return true
-    default:
-      return false
+// returns true when an array of length 3 holds valid numeric values (not NaN or ±Infinity)
+export function validate3Tuple(value: unknown): value is number[] {
+  if (typeof value !== 'object' || !Array.isArray(value) || value.length !== 3) return false
+  return validateNumeric(value[0]) && validateNumeric(value[1]) && validateNumeric(value[2])
+}
+
+// Returns true if an object has x, y, and z properties directly on itself, the values are of type number, and all 3 pass validation.
+// Returns false if an object only inherits them (i.e. this function isnt meant to validate instances of Euler).
+export function validateTransform3(value: unknown): value is Transform3 {
+  if (!!!value || typeof value !== 'object') return false
+  if (Object.hasOwn(value, 'x') && Object.hasOwn(value, 'y') && Object.hasOwn(value, 'z')) {
+    if (
+      'x' in value && validateNumeric((value as Transform3).x) &&
+      'y' in value && validateNumeric((value as Transform3).y) &&
+      'z' in value && validateNumeric((value as Transform3).z)
+    ) return true
   }
+  return false
+}
+
+import { Euler, Vector3 } from 'three'
+
+// Returns true if an object is a Vector3, Euler, Transform3, or 3-tuple with values that pass validation.
+export function validate3DTransform(value: unknown): value is Transform3 | Vector3 | Euler | [number, number, number] {
+  if (!!!value || typeof value !== 'object') return false
+  if (validate3Tuple(value)) return true
+  if (value instanceof Euler || value instanceof Vector3) return validateNumeric(value.x) && validateNumeric(value.y) && validateNumeric(value.z)
+  if (validateTransform3(value)) return true
+  return false
 }

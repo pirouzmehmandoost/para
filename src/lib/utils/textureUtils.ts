@@ -1,4 +1,4 @@
-import { DataTexture, LinearSRGBColorSpace, NoColorSpace, RedFormat, SRGBColorSpace, UnsignedByteType } from 'three'
+import { DataTexture, LinearSRGBColorSpace, NoColorSpace, SRGBColorSpace } from 'three'
 
 // Returns the color space for a valid texture map type.
 // Compares a string value against all known texture map types for all Materials.

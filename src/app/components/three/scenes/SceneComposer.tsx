@@ -7,7 +7,7 @@ import { useThree } from '@react-three/fiber'
 import type { Transform3 } from '../../../../types/transform3'
 import type { Predicate } from '@stores/targetRegistryStore'
 import useTargetRegistry from '@stores/targetRegistryStore'
-import carouselConfigs from '@configs/carouselConfigs'
+import carouselConfig from '@constants/carouselConfig'
 import useProjectStore from '@stores/projectStore'
 import useSelection from '@stores/selectionStore'
 import Carousel from '../rigs/Carousel'
@@ -22,7 +22,7 @@ const {
   AUTO_DWELL_SECONDS,
   SWIPE_DELTA_DISTANCE,
   SWIPE_DELTA_TIME_MS,
-} = carouselConfigs
+} = carouselConfig
 
 // const testMesh = new CapsuleGeometry(10, 20, 4, 8, 1)
 // const material = new MeshBasicMaterial({ color: 0x00ff00 })
@@ -126,7 +126,7 @@ const SceneComposer = () => {
           )
         })
       )}
-      <TerrainGrid />
+      <TerrainGrid rowSpacing={0.989} columnSpacing={1} />
       <Carousel
         defaultPosition={defaultPosition}
         lookAtPosition={lookAtPosition}

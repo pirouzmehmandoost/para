@@ -8,23 +8,13 @@ import { quat, vec3, remapClamp } from 'math'
 import type { Vec3, Quat } from 'math'
 import { easing } from 'math/time'
 import type { Transform3 } from '../../../../types/transform3'
-import type { RegistryEntry } from '@/lib/targetRegistry/TargetRegistry'
-import carouselConfigs from '@configs/carouselConfigs'
+import type { RegistryEntry } from '@targetRegistry'
+import { EPSILON_10e2, EPSILON_10e3 } from '@constants/epsilon'
+import carouselConfig from '@constants/carouselConfig'
 import { getAABBCenterFast } from '@utils/positionUtils'
-import { setTransformData } from '@utils/transforms'
-import { EPSILON_10e2, EPSILON_10e3 } from '@utils/validation'
+import { set3DTransform } from '@utils/animationUtils'
 import useSelection from '@stores/selectionStore'
 import useTargetRegistry from '@stores/targetRegistryStore'
-
-const lookAtQuaternion: Quat = quat.create()
-const currentQuaternion: Quat = quat.create()
-const cameraForward: Vec3 = [0, 0, -1]
-const restDirection: Vec3 = [0, 0, 0]
-const aimDirection: Vec3 = [0, 0, 0]
-const restQuat: Quat = quat.create()
-const aimQuat: Quat = quat.create()
-const inner = 100
-const outer = 400
 
 const {
   MANUAL_DWELL_SECONDS,
@@ -33,8 +23,19 @@ const {
   SWIPE_DELTA_TIME_MS,
   DEFAULT_POSITION,
   OFFSET_POSITION,
-  LOOKAT_POSITION
-} = carouselConfigs
+  LOOKAT_POSITION,
+  LOOKAT_NEAR,
+  LOOKAT_FAR
+} = carouselConfig
+
+const lookAtQuaternion: Quat = quat.create()
+const currentQuaternion: Quat = quat.create()
+const cameraForward: Vec3 = [LOOKAT_POSITION.x, LOOKAT_POSITION.y, LOOKAT_POSITION.z]
+const restDirection: Vec3 = [0, 0, 0]
+const aimDirection: Vec3 = [0, 0, 0]
+const restQuat: Quat = quat.create()
+const aimQuat: Quat = quat.create()
+
 
 const positiveOr = (value: number, fallback: number): number => (value > 0 ? value : fallback)
 
@@ -103,20 +104,20 @@ const Carousel = ({
   }, [autoDwellTime, manualDwellTime, swipeDistanceThreshold, swipeTimeThreshold])
 
   useLayoutEffect(() => {
-    if (!!defaultPosition) setTransformData(defaultPositionRef.current, defaultPosition)
-    else setTransformData(defaultPositionRef.current, DEFAULT_POSITION)
+    if (!!defaultPosition) set3DTransform(defaultPosition, defaultPositionRef.current)
+    else set3DTransform(DEFAULT_POSITION, defaultPositionRef.current)
   }, [defaultPosition])
 
   useLayoutEffect(() => {
-    if (!!lookAtPosition) setTransformData(lookAtPositionRef.current, lookAtPosition)
-    else setTransformData(lookAtPositionRef.current, LOOKAT_POSITION)
+    if (!!lookAtPosition) set3DTransform(lookAtPosition, lookAtPositionRef.current)
+    else set3DTransform(LOOKAT_POSITION, lookAtPositionRef.current)
 
     isCameraOrientationSet.current = false
   }, [lookAtPosition])
 
   useLayoutEffect(() => {
-    if (!!offsetPosition) setTransformData(offsetPositionRef.current, offsetPosition)
-    else setTransformData(defaultPositionRef.current, OFFSET_POSITION)
+    if (!!offsetPosition) set3DTransform(offsetPosition, offsetPositionRef.current)
+    else set3DTransform(OFFSET_POSITION, defaultPositionRef.current)
   }, [offsetPosition])
 
   useEffect(() => {
@@ -292,7 +293,7 @@ const Carousel = ({
     oldEasing.damp3(camera.position, _scratchPositionRef.current, 1, clampedDelta)
 
     const distanceToNextPosition = camera.position.distanceTo(nextPosition)
-    const proximity = remapClamp(distanceToNextPosition, outer, inner, 0, 1)
+    const proximity = remapClamp(distanceToNextPosition, LOOKAT_FAR, LOOKAT_NEAR, 0, 1)
     const t1 = easing.sineInOut(proximity)
     const turnTime = 1 - proximity // 0.6 * (1 - proximity) + 0.15
 

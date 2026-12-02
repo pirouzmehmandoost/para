@@ -5,10 +5,10 @@ import { usePathname } from 'next/navigation'
 import { Cache, ColorManagement, PCFShadowMap } from 'three'
 import { Canvas } from '@react-three/fiber'
 import { Environment, useEnvironment, useGLTF } from '@react-three/drei'
-import type { Project } from '@/types/project'
-import cameraConfigs from '@configs/cameraConfigs'
-import sceneConfigs from '@configs/sceneConfigs'
+import type { Project } from '../../../../types/project'
 import useProjectStore from '@stores/projectStore'
+import cameraConfig from '@constants/cameraConfig'  
+import sceneConfig from '@constants/sceneConfig'
 import { BasicFallback } from '@ui/skeletons/Fallback'
 import SceneComposer from '../scenes/SceneComposer'
 import TextureInitializer from '../textures/TextureInitializer'
@@ -16,8 +16,8 @@ import TextureInitializer from '../textures/TextureInitializer'
 ColorManagement.enabled = true
 Cache.enabled = true
 
-const { NEAR: near, FAR: far, FOV: fov, INITIAL_POSITION } = cameraConfigs
-const { BACKGROUND_COLOR, ENVIRONMENT_HDR_URL, ENVIRONMENT_INTENSITY, FOG_FAR, FOG_NEAR } = sceneConfigs
+const { NEAR: near, FAR: far, FOV: fov, INITIAL_POSITION } = cameraConfig
+const { BACKGROUND_COLOR, ENVIRONMENT_HDR_URL, ENVIRONMENT_INTENSITY, FOG_FAR, FOG_NEAR } = sceneConfig
 
 if (typeof window !== 'undefined') useEnvironment.preload({ files: ENVIRONMENT_HDR_URL })
 

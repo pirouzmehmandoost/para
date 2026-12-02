@@ -1,7 +1,7 @@
 import { DoubleSide, Vector2 } from 'three'
+import { EPSILON_1e7 } from './epsilon'
 import type { MaterialProperties } from '../../types/material'
 import { createPlaceholderTexture } from '@utils/textureUtils'
-import { EPSILON_1e7 } from '@utils/validation'
 
 const _defaultTextures = {
   bumpMap: createPlaceholderTexture('bumpMap'),
@@ -10,11 +10,12 @@ const _defaultTextures = {
   roughnessMap: createPlaceholderTexture('roughnessMap')
 }
 
-export const defaultPhysicalMaterialProperties: MaterialProperties = {
+export const physicalMaterialConfig: MaterialProperties = {
   bumpMap: _defaultTextures.bumpMap,
   color: '#2f2f2f',
   clearcoat: EPSILON_1e7,
   clearcoatRoughness: 1,
+  diffuseRoughness: EPSILON_1e7,
   flatShading: false,
   ior: 1.5,
   map: _defaultTextures.map,
@@ -23,7 +24,7 @@ export const defaultPhysicalMaterialProperties: MaterialProperties = {
   side: DoubleSide,
 }
 
-export const defaultMeshStandardMaterialProperties: MaterialProperties = {
+export const standardMaterialConfig: MaterialProperties = {
   color: '#101010',
   flatShading: false,
   metalness: 0.8,
@@ -34,3 +35,6 @@ export const defaultMeshStandardMaterialProperties: MaterialProperties = {
   normalMap: _defaultTextures.normalMap,
 }
 
+const materialConfigs = { physicalMaterialConfig, standardMaterialConfig }
+
+export default materialConfigs

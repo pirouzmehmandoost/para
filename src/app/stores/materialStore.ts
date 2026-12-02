@@ -1,40 +1,11 @@
 import { create } from 'zustand'
 import type { ExtractState } from 'zustand'
 import { DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, Texture, Vector2 } from 'three'
-import type { MaterialProperties, MaterialRecord, TextureType } from '../../types/material'
-import { EPSILON_1e7, validateTextureMapType } from '@utils/validation'
+import { EPSILON_1e7 } from '@constants/epsilon'
+import type { TextureKey } from '../../types/textureKey'
+import type { MaterialProperties, MaterialRecord } from '../../types/material'
+import { validateTextureMapType } from '@utils/validation'
 import { getColorSpace, createPlaceholderTexture } from '@utils/textureUtils'
-
-// materialRecords[record].material is of type MeshPhyiscalMaterial or MeshStandardMaterial.
-// materialRecords[record].textures is of type TextureRecords.
-
-// TextureRecords maps a key to a string URL. Its keys are of type TextureType.
-// - Its purpose is to state types and the location of texture maps required to provision a material associated with a MaterialRecord, i.e. " the bumpMap for this material is located at "//...example.com"
-// - TextureType is the union of the keys of type Texture on MeshPhysicalMaterial.
-// - The string URL points to a .ktx2 file located in Blob storage. The file is a texture map. the key specifies which type of texture it is. 
-
-// MaterialRecord models the relationship between a Material and .ktx2 files - it is the bill of materials for provisioning a Three.js Material.
-// - It states thats whether a material requires a texture map and specifies the file path URL passed to a texture loader.
-
-// materialRecord.material -> the material
-// materialRecord.textures -> texture maps for the materialA
-// materialRecord.tailwindColor -> A string used for styling any React JSX specific to the material
-// materialRecord.displayName -> text to display in any React JSX specific to the material
-
-// value of an entry of MaterialRecord.textures matches a key of an entry in the argument passed to setMaterialTextures().
-
-// TextureInitializer handles the texture loading. It reads MaterialRecords from the store.
-// - Depending on the file type (determined by whether the URL ends with .ktx2) it passes those URLs to a correct loader via a Drei hook.
-// - It maps those URLs to the loaded Textures by declaring an object and using the URLs as object keys, and the Textures as values.
-// - TextureInitializer then calls setMaterialTextures to pass that object to the store
-
-// setMaterialTextures iterates over MaterialRecords in order to assign Textures to the materials that require them.
-// - It compares a value of MaterialRecord.textures to a key of textures. 
-// - MaterialRecord.material[key] is assigned a clone of textures[value]. 
-// - It clones the Texture which it sets as the appropriate property on a material
-// - It sets .flipY and .colorSpace of the texture
-// - It sets .needsUpdate of the material.
-// - It sets the store's texturesInitialized value to defend against redundant calls.
 
 // The union of all keys of material records in the store.
 type MaterialKey = 'gloss_black' | 'matte_black' | 'stained_matte_black' | 'terrain'
@@ -43,11 +14,11 @@ type SelectedMaterials = Record<string, MeshPhysicalMaterial | MeshStandardMater
 
 interface StagedUpdate {
   material: MeshPhysicalMaterial | MeshStandardMaterial
-  key: TextureType
+  key: TextureKey
   texture: Texture
 }
 
-const _placeholderTextures = {//: Record<string, DataTexture> = {
+const _placeholderTextures = {
   bumpMap: createPlaceholderTexture('bumpMap'),
   map: createPlaceholderTexture('map'),
   normalMap: createPlaceholderTexture('normalMap'),
@@ -57,17 +28,18 @@ const _placeholderTextures = {//: Record<string, DataTexture> = {
 const _storeMaterialProperties: Record<MaterialKey, MaterialProperties> = {
   [`gloss_black`]: {
     bumpScale: 2,
-    clearcoat: EPSILON_1e7,
+    clearcoat: 0.8,
     clearcoatRoughness: 1,
-    color: '#101010',
+    color: '#000000',
     flatShading: false,
     ior: 1.5,
     name: 'gloss_black',
-    roughness: 0.45,
+    roughness: 0.5,
     side: DoubleSide,
     bumpMap: _placeholderTextures.bumpMap,
     map: _placeholderTextures.map,
     roughnessMap: _placeholderTextures.roughnessMap,
+    diffuseRoughness: 1,
   },
   [`matte_black`]: {
     bumpScale: 2,
@@ -77,19 +49,21 @@ const _storeMaterialProperties: Record<MaterialKey, MaterialProperties> = {
     flatShading: false,
     ior: 1.6,
     name: 'matte_black',
-    roughness: 0.85,
+    roughness: 0.75,
     side: DoubleSide,
     bumpMap: _placeholderTextures.bumpMap,
     map: _placeholderTextures.map,
     roughnessMap: _placeholderTextures.roughnessMap,
+    diffuseRoughness: 1,
   },
   [`stained_matte_black`]: {
     bumpScale: 0.25,
     clearcoat: EPSILON_1e7,
     clearcoatRoughness: 1,
     color: '#2c2c2c',
+    diffuseRoughness: 1,
     flatShading: false,
-    ior: 1.45,
+    ior: 1.5,
     name: 'stained_matte_black',
     roughness: 0.7,
     side: DoubleSide,
@@ -98,14 +72,21 @@ const _storeMaterialProperties: Record<MaterialKey, MaterialProperties> = {
     roughnessMap: _placeholderTextures.roughnessMap,
   },
   [`terrain`]: {
+    clearcoat: EPSILON_1e7,
+    clearcoatRoughness: 1,
     color: '#101010',
+    diffuseRoughness: 0.3,
     flatShading: false,
+    ior: 1.5,
     metalness: 0.8,
     name: 'terrain',
-    normalScale: new Vector2(1.5, -1),
+    normalScale: new Vector2(2, -2),
     roughness: 1,
     side: DoubleSide,
-    normalMap: _placeholderTextures.normalMap
+    bumpMap: _placeholderTextures.bumpMap,
+    map: _placeholderTextures.map,
+    normalMap: _placeholderTextures.normalMap,
+    roughnessMap: _placeholderTextures.roughnessMap,
   }
 }
 
@@ -133,7 +114,7 @@ const storeMaterials: Record<MaterialKey, MaterialRecord> = {
   [`terrain`]: {
     displayName: 'terrain',
     tailwindColor: ``, // no need for a tailwind color, terrain material never gets exposed to users 
-    material: new MeshStandardMaterial({ ..._storeMaterialProperties.terrain }),
+    material: new MeshPhysicalMaterial({ ..._storeMaterialProperties.terrain }),
     textures: {
       [`normalMap`]: 'https://5aihfmsahakbuihc.public.blob.vercel-storage.com/images/materials/terrain/terrain_normal_2_2k.ktx2',
     }
@@ -219,24 +200,24 @@ const useMaterial = create<MaterialState>()((set, get) => ({
       if (!record?.textures) continue
 
       // iterate over MaterialRecord.textures
-      for (const [key, url] of Object.entries(record.textures)) {
-        const loadedTexture = textures[url] ?? null
+      for (const [textureKey, textureUrl] of Object.entries(record.textures)) {
+        const loadedTexture = textures[textureUrl] ?? null
 
-        if (!validateTextureMapType(key)) {
-          console.warn('setMaterialTextures: Property: ', key, ' is invalid.')
+        if (!validateTextureMapType(textureKey)) {
+          console.warn('setMaterialTextures: Property: ', textureKey, ' is invalid.')
           continue
         }
         if (!loadedTexture || !loadedTexture.isTexture) {
-          console.warn('setMaterialTextures: Invalid value:', { url, loadedTexture })
+          console.warn('setMaterialTextures: Invalid value:', { textureKey, loadedTexture })
           continue
         }
-        if (!(key in record.material)) {
-          console.warn('setMaterialTextures: Property: ', key, ' does not exist on ', record.material)
+        if (!(textureKey)) {
+          console.warn('setMaterialTextures: Property: ', textureKey, ' does not exist on ', record.material)
           continue
         }
 
         const stagedUpdate: StagedUpdate = {
-          key,
+          key: textureKey as TextureKey,
           material: record.material,
           texture: loadedTexture
         }
