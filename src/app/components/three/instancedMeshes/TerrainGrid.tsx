@@ -5,7 +5,7 @@ import { Box3, BufferGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshP
 import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import type { Transform3 } from '../../../../types/transform3'
-import { validate3DTransform, validateNumeric, validateString } from '@utils/validation'
+import { validateNumeric, validateString } from '@utils/validation'
 import { fitToPerspectiveCameraFrustum, set3DTransform, setInstanceRotation } from '@utils/animationUtils'
 import useMaterial from '@stores/materialStore'
 import { physicalMaterialConfig } from '@constants/materialConfigs'
@@ -18,12 +18,13 @@ const _instanceMatrix = (): Matrix4 => _instance_matrix ??= new Matrix4()
 let _axis_: Vector3 | null = null
 const _axis = (): Vector3 => _axis_ ??= new Vector3(0, 1, 0)
 
-const _processGridDimension = (value: unknown): number => validateNumeric(value) ? Math.max(1, Math.ceil(value)) : 1
 // _predicate returns true if the argument is an instance of MeshPhysicalMaterial.
 const _predicate = (
   material: MeshPhysicalMaterial | MeshStandardMaterial | null
 ): material is MeshPhysicalMaterial =>
   !!material && material instanceof MeshPhysicalMaterial
+
+const _processGridDimension = (value: unknown): number => validateNumeric(value) ? Math.max(1, Math.ceil(value)) : 1
 
 interface TerrainGridProps {
   url: string
@@ -49,11 +50,10 @@ const TerrainGrid = ({
   rowSpacing = undefined,
   columnSpacing = undefined,
 }: TerrainGridProps) => {
-  const instancedMeshBBSizeRef = useRef<Vector3>(new Vector3()) // InstancedMesh bounding box dimensions
-  const currentGroupScaleRef = useRef<Vector3>(new Vector3()) // scale of the parent group
+  const instancedMeshBBSizeRef = useRef<Vector3>(new Vector3())
+  const gridSizeRef = useRef<Vector3>(new Vector3())
   const targetGroupScaleRef = useRef<Vector3>(new Vector3(1, 1, 1))
-  const instanceTransformsRef = useRef<Object3D>(new Object3D()) // Retains InstancedMesh position and transformation matrix 
-
+  const instanceTransformsRef = useRef<Object3D>(new Object3D())
   const groupRef = useRef<Group>(null)
   const instancedMeshRef = useRef<InstancedMesh>(null)
   const materialRef = useRef<MeshPhysicalMaterial | null>(null)
@@ -98,9 +98,8 @@ const TerrainGrid = ({
   // group position and rotation 
   useLayoutEffect(() => {
     if (!geometry || !groupRef.current) return
-    if (!!position && validate3DTransform(position)) set3DTransform(position, positionRef.current)
-    if (!!rotation && validate3DTransform(rotation)) set3DTransform(rotation, rotationRef.current)
-
+    set3DTransform(position, positionRef.current)
+    set3DTransform(rotation, rotationRef.current)
     groupRef.current.position.set(positionRef.current.x, positionRef.current.y, positionRef.current.z)
     groupRef.current.rotation.set(rotationRef.current.x, rotationRef.current.y, rotationRef.current.z)
   }, [geometry, position, rotation])
@@ -116,15 +115,15 @@ const TerrainGrid = ({
 
     const instanceSizeX: number = instancedMeshBBSizeRef.current.x
     const instanceSizeZ: number = instancedMeshBBSizeRef.current.z
-    const gridCenterX: number = ((gridRows - 1) * instanceSizeX * gridSpacingX) / -2
-    const gridCenterZ: number = ((gridColumns - 1) * instanceSizeZ * gridSpacingZ) / -2
+    const gridCenterX: number = ((gridColumns - 1) * instanceSizeX * gridSpacingX) / -2
+    const gridCenterZ: number = ((gridRows - 1) * instanceSizeZ * gridSpacingZ) / -2
 
-    for (let i = 0; i < gridRows; i++) {
-      for (let j = 0; j < gridColumns; j++) {
+    for (let row = 0; row < gridRows; row++) {
+      for (let column = 0; column < gridColumns; column++) {
         instanceTransformsRef.current.position.set(
-          i * instanceSizeX * gridSpacingX + gridCenterX,
+          column * instanceSizeZ * gridSpacingZ + gridCenterZ,
           0,
-          j * instanceSizeZ * gridSpacingZ + gridCenterZ
+          row * instanceSizeX * gridSpacingX + gridCenterX
         )
         instanceTransformsRef.current.updateMatrix()
         instancedMeshRef.current.setMatrixAt(instanceID, instanceTransformsRef.current.matrix)
@@ -134,13 +133,13 @@ const TerrainGrid = ({
     }
     instancedMeshRef.current.instanceMatrix.needsUpdate = true
 
-    const spanX: number = instanceSizeX * ((gridRows - 1) * gridSpacingX + 1)
+    const spanX: number = instanceSizeX * ((gridColumns - 1) * gridSpacingX + 1)
     const spanY: number = instancedMeshBBSizeRef.current.y
-    const spanZ: number = instanceSizeZ * ((gridColumns - 1) * gridSpacingZ + 1)
+    const spanZ: number = instanceSizeZ * ((gridRows - 1) * gridSpacingZ + 1)
     const cosX: number = Math.abs(Math.cos(rotationRef.current.x))
     const sinX: number = Math.abs(Math.sin(rotationRef.current.x))
 
-    currentGroupScaleRef.current.set(
+    gridSizeRef.current.set(
       spanX,
       (spanY * cosX) + (spanZ * sinX),
       (spanY * sinX) + (spanZ * cosX),
@@ -154,7 +153,7 @@ const TerrainGrid = ({
     if (cam instanceof PerspectiveCamera) {
       fitToPerspectiveCameraFrustum(
         cam,
-        currentGroupScaleRef.current,
+        gridSizeRef.current,
         targetGroupScaleRef.current,
         groupRef.current,
         gridScale,
@@ -173,7 +172,7 @@ const TerrainGrid = ({
     // queryStore two tasks: validating materialID and running a predicate function.
     //  1- It checks whether the store retains a record for the provided materialID.
     //  2- If it does then it passes the record's material to _predicate.
-    // _predicate(material) is declared on line 23 and only returns true when passed MeshPhysicalMaterial.
+    // _predicate(material) only returns true when passed MeshPhysicalMaterial.
     if (!instancedMeshRef.current || !materialRef.current || !materialStoreID?.length) return
     if (isMaterialResolvedRef.current === true) return
     if (!useMaterial.getState().texturesInitialized?.length) return

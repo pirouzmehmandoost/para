@@ -244,8 +244,9 @@ const useMaterial = create<MaterialState>()((set, get) => ({
           console.warn(`Warning: setMaterialTextures(textures): unexpected value for textures[${textureKey}]`, loadedTexture)
           continue
         }
+        // this is just a test for now.
         if (record.material.userData.texturesInitialized === true) {
-          console.warn(`HERE`)
+          console.warn(`Warning: setMaterialTextures(textures): textures already initialized for ${record.material.name}`)
           continue
         }
 

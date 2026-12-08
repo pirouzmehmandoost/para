@@ -4,7 +4,7 @@ import type { Vec3 } from 'math'
 import { spring3 } from 'math/time'
 import type { Transform3 } from '../../types/transform3'
 import { EPSILON_10e4 } from '../constants/epsilon'
-import { validate3DTransform, validate3Tuple, validateTransform3 } from './validation'
+import { validate3DTransform } from './validation'
 
 const _scaleSprings = new WeakMap<Mesh | Group, Spring<Vec3>>()
 const _scaleTarget: Vec3 = [0, 0, 0]
@@ -33,7 +33,7 @@ export const fitToPerspectiveCameraFrustum = (
   camera: PerspectiveCamera,
   sizeVector: Vector3, // bounding box dimensions of target. 
   scaleVector: Vector3, // scale of target.
-  target: Mesh | Group, 
+  target: Mesh | Group,
   targetScale: number, // multiplier for adjusting scale.
   isCallerReactEffect: boolean = false, // set to true if this function is invoked by a React effect. 
   frameDelta: number = 0.08,
@@ -70,40 +70,81 @@ export const fitToPerspectiveCameraFrustum = (
   }
 }
 
+
+
+
 // set3DTransform sets a Vector3-like object (Euler and Vector3) or a 3-tuple. 
+// export function set3DTransform(
+//   value: unknown,
+//   target: Vector3 | Euler, // the object to mutate
+// ): void {
+//   if (!value || !target) return
+//   if (!validate3DTransform(value)) return
+//   if (
+//     !(target instanceof Euler) && 
+//     !(target instanceof Vector3)
+//   ) return
+
+// //   if (validate3NumberTuple(value)) {
+//     if (value[0] !== target.x || value[1] !== target.y || value[2] !== target.z) {
+//       target.set(value[0], value[1], value[2])
+//     }
+//     return
+//   }
+
+//   if (value instanceof Euler || value instanceof Vector3) {
+//     if (validate3DTransform(value)) {
+//       if (value.x !== target.x || value.y !== target.y || value.z !== target.z) {
+//         target.set(value.x, value.y, value.z)
+//       }
+//     }
+//     return
+//   }
+
+//   if (validateVector3Like(value)) {
+//     if (value.x !== target.x || value.y !== target.y || value.z !== target.z) {
+//       target.set(value.x, value.y, value.z)
+//     }
+//   }
+// }
+
+
+// Note: a target of type Euler  will only have its .x, .y, .z values set.
 export function set3DTransform(
   value: unknown,
-  target: Vector3 | Euler, // the object to mutate
+  target: Transform3 | Vector3 | Euler | [number, number, number]
 ): void {
-  if (!value || !target) return
   if (!validate3DTransform(value)) return
-  if (
-    !(target instanceof Euler) && 
-    !(target instanceof Vector3)
-  ) return
 
-  if (validate3Tuple(value)) {
-    if (value[0] !== target.x || value[1] !== target.y || value[2] !== target.z) {
-      target.set(value[0], value[1], value[2])
-    }
+  let x: number, y: number, z: number
+  if (Array.isArray(value)) {
+    x = value[0]
+    y = value[1]
+    z = value[2]
+  }
+  else {
+    x = value.x
+    y = value.y
+    z = value.z
+  }
+
+  if (target instanceof Vector3 || target instanceof Euler) {
+    if (x !== target.x || y !== target.y || z !== target.z) target.set(x, y, z)
     return
   }
 
-  if (value instanceof Euler || value instanceof Vector3) {
-    if (validate3DTransform(value)) {
-      if (value.x !== target.x || value.y !== target.y || value.z !== target.z) {
-        target.set(value.x, value.y, value.z)
-      }
-    }
+  if (Array.isArray(target)) {
+    target[0] = x
+    target[1] = y
+    target[2] = z
     return
   }
 
-  if (validateTransform3(value)) {
-    if (value.x !== target.x || value.y !== target.y || value.z !== target.z) {
-      target.set(value.x, value.y, value.z)
-    }
-  }
+  target.x = x
+  target.y = y
+  target.z = z
 }
+
 
 export function setInstanceRotation(
   instancedMesh: InstancedMesh,
