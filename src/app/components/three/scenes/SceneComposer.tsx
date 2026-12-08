@@ -12,6 +12,7 @@ import useSelection from '@stores/selectionStore'
 import Carousel from '../rigs/Carousel'
 import ProjectMesh from '../meshes/ProjectMesh'
 import TerrainGrid from '../instancedMeshes/TerrainGrid'
+import { terrainFileUrl } from '@constants/terrainConfig'
 
 // Commented out for now:
 // For testing purposes, I create a simple capsule mesh and attach it to the scene.
@@ -36,11 +37,8 @@ const carouselOffsetPosition: Transform3 = { x: 0, y: 0, z: 180 }
 const carouselForward: Transform3 = { x: 0, y: 0, z: -1 }
 const carouselDefaultPosition: Transform3 = { x: 0, y: 50, z: 180 }
 
-const gridPosition: Transform3 = { x: 0, y: 0, z: -80 }
-const gridRotation: Transform3 = { x: Math.PI / 2.5, y: 0, z: 0 }
-const terrainFileUrl = 'https://5aihfmsahakbuihc.public.blob.vercel-storage.com/meshes/terrain_2.glb'
-const terrainNodeName = 'terrain_2_low_poly'
-const terrainMaterialID = 'terrain'
+const terrainGridPosition: Transform3 = { x: 0, y: 0, z: -80 }
+const terrainGridRotation: Transform3 = { x: Math.PI / 2.5, y: 0, z: 0 }
 
 const SceneComposer = () => {
   const set = useThree((state) => state.set)
@@ -131,10 +129,10 @@ const SceneComposer = () => {
       )}
       <TerrainGrid
         url={terrainFileUrl}
-        nodeName={terrainNodeName}
-        materialID={terrainMaterialID}
-        rotation={gridRotation}
-        position={gridPosition}
+        nodeName={'terrain_2_low_poly'}
+        materialID={'terrain'}
+        rotation={terrainGridRotation}
+        position={terrainGridPosition}
         rows={3}
         columns={3}
         rowSpacing={0.989}
@@ -143,15 +141,15 @@ const SceneComposer = () => {
       />
       <Carousel
         defaultPosition={carouselDefaultPosition}
-        forward={carouselForward}
+        forwardVector={carouselForward}
         offsetPosition={carouselOffsetPosition}
         onSwipe={onSwipe}
         autoDwellTime={12}
         manualDwellTime={15}
         swipeDistanceThreshold={0.2}
         swipeTimeThreshold={600}
-        lookAtThresholdNear={100}
-        lookAtThresholdFar={400}
+        aimStartDistance={400}
+        aimLockDistance={100}
       />
     </>
   )
