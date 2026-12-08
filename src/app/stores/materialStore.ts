@@ -2,28 +2,52 @@ import { create } from 'zustand'
 import type { ExtractState } from 'zustand'
 import { DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, Texture, Vector2 } from 'three'
 import { EPSILON_1e7 } from '@constants/epsilon'
-import type { TextureKey } from '../../types/textureKey'
+import type { TextureKey } from '../../types/textureKeys'
 import type { MaterialProperties, MaterialRecord } from '../../types/material'
-import { validateTextureMapType } from '@utils/validation'
+import { validateTextureMapType, validateString } from '@utils/validation'
 import { getColorSpace, createPlaceholderTexture } from '@utils/textureUtils'
 
 // The union of all keys of material records in the store.
 type MaterialKey = 'gloss_black' | 'matte_black' | 'stained_matte_black' | 'terrain'
 
+type SelectedMaterial = MeshPhysicalMaterial | MeshStandardMaterial
 type SelectedMaterials = Record<string, MeshPhysicalMaterial | MeshStandardMaterial>
 
 interface StagedUpdate {
-  material: MeshPhysicalMaterial | MeshStandardMaterial
+  material: SelectedMaterial
   key: TextureKey
   texture: Texture
 }
 
+type MaterialStoreValues = {
+  materials: Record<string, MaterialRecord>
+  texturesInitialized: string
+}
+
+type MaterialStoreActions = {
+  getSelectedMaterials: (materialIDs: string[]) => SelectedMaterials
+  setMaterialTextures: (textures: Record<string, Texture>) => void
+  getMaterial: (materialID: string) => SelectedMaterial | null
+  queryStore: (materialID: unknown, predicate?: (material: SelectedMaterial) => boolean) => boolean
+}
+
+type MaterialState = MaterialStoreValues & MaterialStoreActions
+
+const _buildCacheKey = (obj: string[] | Record<string, any>): string => {
+  return (Array.isArray(obj)) ? obj.join('|') : Object.keys(obj).sort().join('|')
+}
+
+const _generateMaterial = (materialProps: MaterialProperties): MeshPhysicalMaterial => {
+  return new MeshPhysicalMaterial({ ...materialProps })
+}
 const _placeholderTextures = {
   bumpMap: createPlaceholderTexture('bumpMap'),
   map: createPlaceholderTexture('map'),
   normalMap: createPlaceholderTexture('normalMap'),
-  roughnessMap: createPlaceholderTexture('roughnessMap')
+  roughnessMap: createPlaceholderTexture('roughnessMap'),
 }
+
+const _selectedMaterialsCache: Map<string, SelectedMaterials> = new Map()
 
 const _storeMaterialProperties: Record<MaterialKey, MaterialProperties> = {
   [`gloss_black`]: {
@@ -31,6 +55,7 @@ const _storeMaterialProperties: Record<MaterialKey, MaterialProperties> = {
     clearcoat: 0.8,
     clearcoatRoughness: 1,
     color: '#000000',
+    diffuseRoughness: 1,
     flatShading: false,
     ior: 1.5,
     name: 'gloss_black',
@@ -39,13 +64,14 @@ const _storeMaterialProperties: Record<MaterialKey, MaterialProperties> = {
     bumpMap: _placeholderTextures.bumpMap,
     map: _placeholderTextures.map,
     roughnessMap: _placeholderTextures.roughnessMap,
-    diffuseRoughness: 1,
+    userData: { texturesInitialized: true } // true because it won't receive loaded texture maps
   },
   [`matte_black`]: {
     bumpScale: 2,
     clearcoat: EPSILON_1e7,
     clearcoatRoughness: 1,
     color: '#101010',
+    diffuseRoughness: 1,
     flatShading: false,
     ior: 1.6,
     name: 'matte_black',
@@ -54,7 +80,7 @@ const _storeMaterialProperties: Record<MaterialKey, MaterialProperties> = {
     bumpMap: _placeholderTextures.bumpMap,
     map: _placeholderTextures.map,
     roughnessMap: _placeholderTextures.roughnessMap,
-    diffuseRoughness: 1,
+    userData: { texturesInitialized: true } // true because it won't receive loaded texture maps
   },
   [`stained_matte_black`]: {
     bumpScale: 0.25,
@@ -70,6 +96,7 @@ const _storeMaterialProperties: Record<MaterialKey, MaterialProperties> = {
     bumpMap: _placeholderTextures.bumpMap,
     map: _placeholderTextures.map,
     roughnessMap: _placeholderTextures.roughnessMap,
+    userData: { texturesInitialized: false }
   },
   [`terrain`]: {
     clearcoat: EPSILON_1e7,
@@ -80,13 +107,14 @@ const _storeMaterialProperties: Record<MaterialKey, MaterialProperties> = {
     ior: 1.5,
     metalness: 0.8,
     name: 'terrain',
-    normalScale: new Vector2(2, -2),
+    normalScale: new Vector2(1.5, -1),
     roughness: 1,
     side: DoubleSide,
     bumpMap: _placeholderTextures.bumpMap,
     map: _placeholderTextures.map,
     normalMap: _placeholderTextures.normalMap,
     roughnessMap: _placeholderTextures.roughnessMap,
+    userData: { texturesInitialized: false }
   }
 }
 
@@ -94,17 +122,17 @@ const storeMaterials: Record<MaterialKey, MaterialRecord> = {
   [`gloss_black`]: {
     displayName: 'Gloss Black',
     tailwindColor: `bg-radial-[at_40%_35%] from-zinc-500 via-zinc-950 via-37% to-zinc-500 to-100%`,
-    material: new MeshPhysicalMaterial({ ..._storeMaterialProperties.gloss_black }),
+    material: _generateMaterial(_storeMaterialProperties.gloss_black),
   },
   [`matte_black`]: {
     displayName: 'Matte Black',
     tailwindColor: `bg-radial-[at_35%_35%] from-zinc-500 to-zinc-900 to-65%`,
-    material: new MeshPhysicalMaterial({ ..._storeMaterialProperties.matte_black }),
+    material: _generateMaterial(_storeMaterialProperties.matte_black),
   },
   [`stained_matte_black`]: {
     displayName: 'Stained Matte Black',
     tailwindColor: `bg-radial-[at_35%_35%] from-zinc-500 to-zinc-900 to-65%`,
-    material: new MeshPhysicalMaterial({ ..._storeMaterialProperties.stained_matte_black }),
+    material: _generateMaterial(_storeMaterialProperties.stained_matte_black),
     textures: {
       [`map`]: 'https://5aihfmsahakbuihc.public.blob.vercel-storage.com/images/materials/stained_matte_black/stained_black_diffuse.ktx2',
       [`bumpMap`]: 'https://5aihfmsahakbuihc.public.blob.vercel-storage.com/images/materials/stained_matte_black/stained_black_roughness.ktx2',
@@ -113,51 +141,65 @@ const storeMaterials: Record<MaterialKey, MaterialRecord> = {
   },
   [`terrain`]: {
     displayName: 'terrain',
-    tailwindColor: ``, // no need for a tailwind color, terrain material never gets exposed to users 
-    material: new MeshPhysicalMaterial({ ..._storeMaterialProperties.terrain }),
+    tailwindColor: '', // Terrain material never needs to be displayed in a UI element. 
+    material: _generateMaterial(_storeMaterialProperties.terrain),
     textures: {
       [`normalMap`]: 'https://5aihfmsahakbuihc.public.blob.vercel-storage.com/images/materials/terrain/terrain_normal_2_2k.ktx2',
     }
   },
 }
 
-const _buildCacheKey = (obj: string[] | Record<string, any>): string => {
-  return (Array.isArray(obj)) ? obj.join('|') : Object.keys(obj).sort().join('|')
-}
-
-type MaterialStoreValues = {
-  materials: Record<string, MaterialRecord>
-  texturesInitialized: string
-}
-
-type MaterialStoreActions = {
-  getSelectedMaterials: (materialIDs: string[]) => SelectedMaterials
-  setMaterialTextures: (textures: Record<string, Texture>) => void
-}
-
-type MaterialState = MaterialStoreValues & MaterialStoreActions
-
 const initialState: MaterialStoreValues = {
   materials: storeMaterials,
   texturesInitialized: ''
 }
-const _selectedMaterialsCache: Map<string, SelectedMaterials> = new Map()
-
 const useMaterial = create<MaterialState>()((set, get) => ({
   ...initialState,
 
-  getSelectedMaterials: (materialIDs): SelectedMaterials => {
+  getMaterial: (
+    materialID: string
+  ): SelectedMaterial | null => {
+    if (!validateString(materialID)) {
+      console.warn(`Warning: getMaterial(materialID) must receive a non-empty string. Received: ${materialID}`)
+      return null
+    }
+    const material = get().materials[materialID]?.material ?? null
+    if (!material) {
+      console.warn(`Warning: getMaterial(materialID) could not find a material for ID: ${materialID}`)
+      return null
+    }
+    return material
+  },
+
+  queryStore: (
+    materialID: unknown,
+    predicate?: (material: SelectedMaterial) => boolean
+  ): boolean => {
+    if (!validateString(materialID)) {
+      console.warn(`Warning: queryStore(materialID,predicate) must receive a non-empty string. Received: ${materialID}`)
+      return false
+    }
+    const materials = get().materials
+    if (!Object.hasOwn(materials, materialID)) {
+      console.warn(`Warning: queryStore(materialID, predicate) could not find a material for ID: ${materialID}`)
+      return false
+    }
+    if (typeof predicate !== 'function') return true
+    return predicate(materials[materialID].material)
+  },
+
+  getSelectedMaterials: (materialIDs: string[]): SelectedMaterials => {
     const texturesInitialized = get().texturesInitialized
     const selectedMaterials: SelectedMaterials = {}
     let revoke: boolean = false
 
     if (!texturesInitialized.length) {
-      console.warn('Warning: getSelectedMaterials() => Accessing materials before textures have loaded.')
+      console.warn(`Warning: getSelectedMaterials(materialIDs) called before all textures have loaded.`)
       revoke = true
     }
 
     if (!materialIDs.length) {
-      console.warn('Warning: getSelectedMaterials(materialIDs) must receive a nonempty array of type string[].')
+      console.warn('Warning: getSelectedMaterials(materialIDs) must receive a non-empty string[].')
       revoke = true
     }
 
@@ -167,21 +209,12 @@ const useMaterial = create<MaterialState>()((set, get) => ({
     const cached = _selectedMaterialsCache.get(cacheKey)
     if (cached) return cached
 
-    let invalidIDCount: number = 0
-    const invalidIDs: string[] = []
     const materials = get().materials
 
     for (let i = 0; i < materialIDs.length; i++) {
-      if (materials[materialIDs[i]]?.material) {
-        selectedMaterials[materialIDs[i]] = materials[materialIDs[i]]?.material
-      }
-      else {
-        invalidIDCount++
-        invalidIDs.push(materialIDs[i])
-      }
+      if (materials[materialIDs[i]]?.material) selectedMaterials[materialIDs[i]] = materials[materialIDs[i]]?.material
+      else console.warn('Warning: getSelectedMaterials(materialIDs) could not find a material for ID: ', materialIDs[i])
     }
-
-    if (invalidIDCount) console.warn('Warning: getSelectedMaterials(materialIDs) was provided ' + invalidIDCount + ' invalid material IDs: ', invalidIDs)
 
     _selectedMaterialsCache.set(cacheKey, selectedMaterials)
     return selectedMaterials
@@ -204,15 +237,15 @@ const useMaterial = create<MaterialState>()((set, get) => ({
         const loadedTexture = textures[textureUrl] ?? null
 
         if (!validateTextureMapType(textureKey)) {
-          console.warn('setMaterialTextures: Property: ', textureKey, ' is invalid.')
+          console.warn(`Warning: setMaterialTextures(textures): Property: ${textureKey} is invalid.`)
           continue
         }
         if (!loadedTexture || !loadedTexture.isTexture) {
-          console.warn('setMaterialTextures: Invalid value:', { textureKey, loadedTexture })
+          console.warn(`Warning: setMaterialTextures(textures): unexpected value for textures[${textureKey}]`, loadedTexture)
           continue
         }
-        if (!(textureKey)) {
-          console.warn('setMaterialTextures: Property: ', textureKey, ' does not exist on ', record.material)
+        if (record.material.userData.texturesInitialized === true) {
+          console.warn(`HERE`)
           continue
         }
 
@@ -226,7 +259,7 @@ const useMaterial = create<MaterialState>()((set, get) => ({
     }
 
     if (!stagedUpdates.length) {
-      console.warn('setMaterialTextures: Nothing to set.')
+      console.warn('Warning: setMaterialTextures(textures): No textures to set.')
       return
     }
 
@@ -235,6 +268,7 @@ const useMaterial = create<MaterialState>()((set, get) => ({
       clone.flipY = false
       clone.colorSpace = getColorSpace(key)
       material.setValues({ [key]: clone })
+      material.userData.texturesInitialized = true
       material.needsUpdate = true
     }
 

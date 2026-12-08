@@ -1,10 +1,10 @@
-import type { TextureKey } from '../../types/textureKey'
+import type { TextureKey, StandardMaterialKey } from '../../types/textureKeys'
 import type { Transform3 } from '../../types/transform3'
 
 // Returns true if a string is a valid texture map type.
 // Compared against all known texture map types for all Materials.
-export function validateTextureMapType(mapType: string): mapType is TextureKey {
-  switch (mapType) {
+export function validateTextureMapType(value: string): value is TextureKey {
+  switch (value) {
     case 'alphaMap':
     case 'anisotropyMap':
     case 'aoMap':
@@ -33,6 +33,27 @@ export function validateTextureMapType(mapType: string): mapType is TextureKey {
   }
   return false
 }
+
+export function validateStandardTextureMapType(value: string): value is StandardMaterialKey {
+  switch (value) {
+    case 'map':
+    case 'lightMap':
+    case 'aoMap':
+    case 'emissiveMap':
+    case 'bumpMap':
+    case 'normalMap':
+    case 'displacementMap':
+    case 'roughnessMap':
+    case 'metalnessMap':
+    case 'alphaMap':
+    case 'envMap':
+      return true
+  }
+  return false
+}
+
+export const validateString = (value: unknown): value is string =>
+  !!value && typeof value === 'string' && value.length > 0
 
 // returns true if a value number and not NaN or ±Infinity
 export function validateNumeric(value: unknown): value is number {

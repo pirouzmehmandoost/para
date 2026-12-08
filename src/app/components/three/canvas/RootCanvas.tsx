@@ -12,9 +12,12 @@ import sceneConfig from '@constants/sceneConfig'
 import { BasicFallback } from '@ui/skeletons/Fallback'
 import SceneComposer from '../scenes/SceneComposer'
 import TextureInitializer from '../textures/TextureInitializer'
+import { terrainFileUrl } from '@constants/terrainConfig'
 
 ColorManagement.enabled = true
 Cache.enabled = true
+
+if (typeof window !== 'undefined') useGLTF.preload(terrainFileUrl)
 
 const { NEAR: near, FAR: far, FOV: fov, INITIAL_POSITION } = cameraConfig
 const { BACKGROUND_COLOR, ENVIRONMENT_HDR_URL, ENVIRONMENT_INTENSITY, FOG_FAR, FOG_NEAR } = sceneConfig

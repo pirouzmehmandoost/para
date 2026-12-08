@@ -15,9 +15,10 @@ import carouselConfig from '@constants/carouselConfig'
 import { physicalMaterialConfig } from '@constants/materialConfigs'
 import useMaterial from '@stores/materialStore'
 import useSelection from '@stores/selectionStore'
+// import { applyEdgeDiffuseRoughnessMap } from '@utils/diffuseRoughnessMap'
 
-const CAMERA_DISTANCE_Z: number = carouselConfig.OFFSET_POSITION.z
-const FOCUS_Z_OFFSET: number = 20
+const CAMERA_OFFSET_DISTANCE_Z: number = carouselConfig.OFFSET_POSITION.z
+const FOCUS_MODE_Z_OFFSET: number = 20
 
 const POSITION_CONTROL_MODE: Record<string, string> = {
   ENABLED: 'ENABLED',
@@ -127,7 +128,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
             scale,
             true,
             0.08,
-            CAMERA_DISTANCE_Z
+            CAMERA_OFFSET_DISTANCE_Z
           )
         }
       }
@@ -139,7 +140,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
     if (typeof onMeshReady === 'function') onMeshReady(meshRef.current)
   }, [geometry, onMeshReady])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const material: MeshPhysicalMaterial = animateMaterialRef.current
     if (meshRef.current) meshRef.current.material = animateMaterialRef.current
     return () => material.dispose()
@@ -242,7 +243,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
         scale,
         false,
         clampedDelta,
-        CAMERA_DISTANCE_Z
+        CAMERA_OFFSET_DISTANCE_Z
       )
     }
 
@@ -250,7 +251,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
       (isFocused ? POSITION_CONTROL_MODE.ENABLED : POSITION_CONTROL_MODE.DISABLED),
       0,
       0,
-      FOCUS_Z_OFFSET,
+      FOCUS_MODE_Z_OFFSET,
       1.15,
       clampedDelta
     )
@@ -269,7 +270,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
     if (!texturesReady) return
     // one-shot
     if (!materialReadyRef.current) {
-      const variants = materialStore.getSelectedMaterials(materialIDs)
+      const variants = useMaterial.getState().getSelectedMaterials(materialIDs)
       const defaultMaterial: MeshPhysicalMaterial | MeshStandardMaterial | null = variants[defaultMaterialID]
 
       if (defaultMaterial !== null && defaultMaterial instanceof MeshPhysicalMaterial) {
@@ -306,7 +307,6 @@ const ProjectMesh = (props: ProjectMeshProps) => {
         geometry={geometry}
         name={nodeName}
         onClick={onClick}
-      // rotation={[rx, ry, rz]}
       />
     )
   )

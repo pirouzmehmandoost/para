@@ -8,7 +8,7 @@ interface CarouselConfig {
   SWIPE_DELTA_TIME_MS: number // max time duration for a swipe gesture (max time delta between pointerp and pointerdown.
   DEFAULT_POSITION: Transform3 //| Vector3 | [x: number, y: number, z: number] 
   OFFSET_POSITION: Transform3 //| Vector3 | [x: number, y: number, z: number]
-  LOOKAT_POSITION: Transform3 //| Euler | [x: number, y: number, z: number]
+  CAMERA_FORWARD: Transform3 //| Euler | [x: number, y: number, z: number]
   LOOKAT_NEAR: number
   LOOKAT_FAR: number
 }
@@ -20,7 +20,7 @@ const carouselConfig: CarouselConfig = {
   SWIPE_DELTA_DISTANCE: 0.2,
   SWIPE_DELTA_TIME_MS: 600,
   OFFSET_POSITION: {x:0, y:0, z:180} satisfies Transform3,
-  LOOKAT_POSITION: { x: 0, y: 0, z: -1 } satisfies Transform3,
+  CAMERA_FORWARD: { x: 0, y: 0, z: -1 } satisfies Transform3,
   DEFAULT_POSITION: {x:0, y:50, z:180} satisfies Transform3,
   LOOKAT_NEAR:100,
   LOOKAT_FAR: 400

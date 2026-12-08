@@ -22,6 +22,7 @@ export const physicalMaterialConfig: MaterialProperties = {
   name: 'default_physical_material',
   roughnessMap: _defaultTextures.roughnessMap,
   side: DoubleSide,
+  userData: { texturesInitialized: false }
 }
 
 export const standardMaterialConfig: MaterialProperties = {
@@ -33,6 +34,7 @@ export const standardMaterialConfig: MaterialProperties = {
   roughness: 1,
   side: DoubleSide,
   normalMap: _defaultTextures.normalMap,
+  userData: { texturesInitialized: false }
 }
 
 const materialConfigs = { physicalMaterialConfig, standardMaterialConfig }

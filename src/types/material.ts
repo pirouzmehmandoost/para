@@ -1,5 +1,5 @@
 import { DataTexture, MeshStandardMaterial, MeshPhysicalMaterial, Side, Texture, Vector2 } from 'three'
-import type { TextureKey } from './textureKey'
+import type { TextureKey } from './textureKeys'
 
 export type TextureRecords = Partial<Record<TextureKey, string>>;
 
@@ -14,6 +14,7 @@ export interface MaterialProperties {
   flatShading: boolean
   name: string
   side: Side
+  userData: { texturesInitialized: boolean }
   bumpMap?: DataTexture | Texture
   bumpScale?: number
   clearcoat?: number
@@ -26,4 +27,5 @@ export interface MaterialProperties {
   normalScale?: Vector2
   roughness?: number
   roughnessMap?: DataTexture | Texture
+  diffuseRoughnessMap?: DataTexture | Texture
 }

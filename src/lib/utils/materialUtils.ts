@@ -1,94 +1,96 @@
-import { MeshPhysicalMaterial } from 'three'
+import { MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
 import { easing } from 'maath'
 import { EPSILON_10e4 } from '../constants/epsilon'
-
-function _copyTextureMaps(
-  from: MeshPhysicalMaterial,
-  to: MeshPhysicalMaterial, // the material to update
-  transmissive: boolean = false
+import { validateTextureMapType, validateStandardTextureMapType } from './validation'
+import type { TextureKey, StandardMaterialKey } from '../../types/textureKeys'
+// Copies a texture map from one Material into another and sets to.needsUpdate = true
+// to[slot] and from[slot] must be non-null and point to different instances of Texture or DataTexture.
+function _copyMaterialTexture(
+  from: MeshPhysicalMaterial | MeshStandardMaterial,
+  to: MeshPhysicalMaterial | MeshStandardMaterial, // the material to update
+  slot: string
 ): void {
-  if (to?.bumpMap?.uuid && to.bumpMap.uuid !== from.bumpMap?.uuid) {
-    to.bumpMap = from?.bumpMap
-    to.needsUpdate = true
+  if (!validateTextureMapType(slot) || !to || !from) return
+  if (to instanceof MeshPhysicalMaterial && from instanceof MeshPhysicalMaterial) {
+    const key1 = slot satisfies TextureKey
+    if (key1 in to && key1 in from && to[key1]?.uuid?.length && to[key1].uuid !== from[key1]?.uuid) {
+      to[key1] = from?.[key1]
+      to.needsUpdate = true
+      return
+    }
   }
-  if (to?.clearcoatMap?.uuid && to.clearcoatMap.uuid !== from.clearcoatMap?.uuid) {
-    to.clearcoatMap = from?.clearcoatMap
-    to.needsUpdate = true
-  }
-  if (to?.clearcoatRoughnessMap?.uuid && to.clearcoatRoughnessMap.uuid !== from.clearcoatRoughnessMap?.uuid) {
-    to.clearcoatRoughnessMap = from?.clearcoatRoughnessMap
-    to.needsUpdate = true
-  }
-  if (to?.map?.uuid && to.map.uuid !== from.map?.uuid) {
-    to.map = from?.map
-    to.needsUpdate = true
-  }
-  if (to?.roughnessMap?.uuid && to.roughnessMap.uuid !== from.roughnessMap?.uuid) {
-    to.roughnessMap = from.roughnessMap
-    to.needsUpdate = true
-  }
-  if (
-    transmissive &&
-    to?.transmissionMap?.uuid && to.transmissionMap.uuid !== from.transmissionMap?.uuid
-  ) {
-    to.transmissionMap = from?.transmissionMap
-    to.needsUpdate = true
+  if (validateStandardTextureMapType(slot)) {
+    const key2 = slot satisfies StandardMaterialKey
+    if (key2 in to && key2 in from && to[key2]?.uuid?.length && to[key2].uuid !== from[key2]?.uuid) {
+      to[key2] = from?.[key2]
+      to.needsUpdate = true
+      return
+    }
   }
 }
-// copyShaderDefiningProperties sets a MeshPhysicalMaterial's discrete property values that should trigger shader program recompilation.
-// Discrete property values are those of which are booleans, objects (like Texture), or enumeration-like (such as material.side, which can be 1,2,3)
-// The function handles triggering and avoids setting needsUpdate = true when both materials properties have the same value.
-// For texture map slots, BOTH materials's slots must be non-null and point to different instances of Texture or DataTexture.
-// It is assumed that there is no reason to set needsUpdate OR overwrite to.map.uuid when from.map.uuid === to.map.uuid.
-// FOR TRANSLUCENT/TRANSMISSIVE MATERIALS (ANY MATERIAL IS INTENTIONALLY NON-OPAQUE)
-// Set transmissive = true to mutate to.transmissionMap and to.transparent.
-// This function DOES NOT mutate to.transmission. Call easeMaterialProperties instead.
-// This function DOES NOT mutate to.transparent when to.transparent === true.
-// This function not an on/off switch  for transparency, for now. 
+
+// Note that these map slots are never null for any material owned by materialStore. See `src/app/stores/materialStore.ts`
+function _copyTextureMaps(
+  from: MeshPhysicalMaterial | MeshStandardMaterial,
+  to: MeshPhysicalMaterial | MeshStandardMaterial, // the material to update
+  transmissive: boolean = false
+): void {
+  if (!to || !from) return
+  _copyMaterialTexture(from, to, 'bumpMap')
+  _copyMaterialTexture(from, to, 'clearcoatMap')
+  _copyMaterialTexture(from, to, 'clearcoatRoughnessMap')
+  _copyMaterialTexture(from, to, 'map')
+  _copyMaterialTexture(from, to, 'roughnessMap')
+  _copyMaterialTexture(from, to, 'normalMap')
+  if (
+    transmissive && to instanceof MeshPhysicalMaterial && from instanceof MeshPhysicalMaterial
+  ) _copyMaterialTexture(from, to, 'transmissionMap')
+}
+
+// copyShaderDefiningProperties sets properties that should trigger shader program recompilation when they are changed.
+// It does not set properties with values that are continuous and can be eased over time.
+// transparent must be true in order to set to.transparent = true.
+// Note that this function does not flip to.transparent to false.
 export function copyShaderDefiningProperties(
-  from: MeshPhysicalMaterial,
-  to: MeshPhysicalMaterial, // the material to update
-  transmissive: boolean = false,
+  from: MeshPhysicalMaterial | MeshStandardMaterial,
+  to: MeshPhysicalMaterial | MeshStandardMaterial, // the material to update
+  transparent: boolean = false,
 ): void {
   if (!from || !to) return
-  if (!from.isMeshPhysicalMaterial || !to.isMeshPhysicalMaterial) return
-  //Side
   if (from.side !== to.side) {
     to.side = from.side
     to.needsUpdate = true
   }
-  // Transparency
-  if (transmissive && to.transparent === false && from.transparent !== to.transparent) {
-    to.transparent = from.transparent
+  if (transparent === true && to.transparent === false && from.transparent !== to.transparent) {
+    to.transparent = true
     to.needsUpdate = true
   }
-  //Textures
-  _copyTextureMaps(from, to, transmissive)
+  _copyTextureMaps(from, to, transparent)
 }
 
 // easeMaterialProperties eases continuous material property values.
 export function easeMaterialProperties(
-  from: MeshPhysicalMaterial,
-  to: MeshPhysicalMaterial,
+  from: MeshPhysicalMaterial | MeshStandardMaterial,
+  to: MeshPhysicalMaterial | MeshStandardMaterial, // the material to update
   speed: number,
   frameDelta: number,
-  transmissive: boolean = false
-) {
+): void {
   if (!to || !from) return
-  if (Math.abs(from.bumpScale - to.bumpScale) > EPSILON_10e4) easing.damp(from, "bumpScale", to.bumpScale, speed, frameDelta)
-  if (Math.abs(from.clearcoat - to.clearcoat) > EPSILON_10e4) easing.damp(from, "clearcoat", to.clearcoat, speed, frameDelta)
-  if (Math.abs(from.clearcoatRoughness - to.clearcoatRoughness) > EPSILON_10e4) easing.damp(from, "clearcoatRoughness", to.clearcoatRoughness, speed, frameDelta)
+  if (Math.abs(from.bumpScale - to.bumpScale) > EPSILON_10e4) easing.damp(from, 'bumpScale', to.bumpScale, speed, frameDelta)
   if (!from.color.equals(to.color)) easing.dampC(from.color, to.color, speed, frameDelta)
-  if (Math.abs(from.diffuseRoughness - to.diffuseRoughness) > EPSILON_10e4) easing.damp(from, "diffuseRoughness", to.diffuseRoughness, speed, frameDelta)
-  if (Math.abs(from.ior - to.ior) > EPSILON_10e4) easing.damp(from, "ior", to.ior, speed, frameDelta)
-  if (Math.abs(from.opacity - to.opacity) > EPSILON_10e4) easing.damp(from, "opacity", to.opacity, speed, frameDelta)
-  if (Math.abs(from.roughness - to.roughness) > EPSILON_10e4) easing.damp(from, "roughness", to.roughness, speed, frameDelta)
-  if (Math.abs(from.thickness - to.thickness) > EPSILON_10e4) easing.damp(from, "thickness", to.thickness, speed, frameDelta)
+  if (Math.abs(from.metalness - to.metalness) > EPSILON_10e4) easing.damp(from, 'metalness', to.metalness, speed, frameDelta)
+  if (Math.abs(from.roughness - to.roughness) > EPSILON_10e4) easing.damp(from, 'roughness', to.roughness, speed, frameDelta)
+  if (Math.abs(from.opacity - to.opacity) > EPSILON_10e4) easing.damp(from, 'opacity', to.opacity, speed, frameDelta)
 
+  if (!(to instanceof MeshPhysicalMaterial && from instanceof MeshPhysicalMaterial)) return
+
+  if (Math.abs(from.clearcoat - to.clearcoat) > EPSILON_10e4) easing.damp(from, 'clearcoat', to.clearcoat, speed, frameDelta)
+  if (Math.abs(from.clearcoatRoughness - to.clearcoatRoughness) > EPSILON_10e4) easing.damp(from, 'clearcoatRoughness', to.clearcoatRoughness, speed, frameDelta)
+  if (Math.abs(from.diffuseRoughness - to.diffuseRoughness) > EPSILON_10e4) easing.damp(from, 'diffuseRoughness', to.diffuseRoughness, speed, frameDelta)
+  if (Math.abs(from.ior - to.ior) > EPSILON_10e4) easing.damp(from, 'ior', to.ior, speed, frameDelta)
+  if (Math.abs(from.thickness - to.thickness) > EPSILON_10e4) easing.damp(from, 'thickness', to.thickness, speed, frameDelta)
   if (
-    transmissive === true && from.transparent === true &&
-    Math.abs(from.transmission - to.transmission) > EPSILON_10e4
-  ) {
-      easing.damp(from, "transmission", to.transmission, speed, frameDelta)
-    }
+    from.transparent === true && to.transmission > EPSILON_10e4 && from.transmission > EPSILON_10e4 &&
+    (Math.abs(from.transmission - to.transmission) > EPSILON_10e4)
+  ) easing.damp(from, 'transmission', to.transmission, speed, frameDelta)
 }
