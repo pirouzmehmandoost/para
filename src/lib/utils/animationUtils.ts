@@ -70,45 +70,6 @@ export const fitToPerspectiveCameraFrustum = (
   }
 }
 
-
-
-
-// set3DTransform sets a Vector3-like object (Euler and Vector3) or a 3-tuple. 
-// export function set3DTransform(
-//   value: unknown,
-//   target: Vector3 | Euler, // the object to mutate
-// ): void {
-//   if (!value || !target) return
-//   if (!validate3DTransform(value)) return
-//   if (
-//     !(target instanceof Euler) && 
-//     !(target instanceof Vector3)
-//   ) return
-
-// //   if (validate3NumberTuple(value)) {
-//     if (value[0] !== target.x || value[1] !== target.y || value[2] !== target.z) {
-//       target.set(value[0], value[1], value[2])
-//     }
-//     return
-//   }
-
-//   if (value instanceof Euler || value instanceof Vector3) {
-//     if (validate3DTransform(value)) {
-//       if (value.x !== target.x || value.y !== target.y || value.z !== target.z) {
-//         target.set(value.x, value.y, value.z)
-//       }
-//     }
-//     return
-//   }
-
-//   if (validateVector3Like(value)) {
-//     if (value.x !== target.x || value.y !== target.y || value.z !== target.z) {
-//       target.set(value.x, value.y, value.z)
-//     }
-//   }
-// }
-
-
 // Note: a target of type Euler  will only have its .x, .y, .z values set.
 export function set3DTransform(
   value: unknown,
