@@ -1,52 +1,46 @@
-import { Euler, Mesh, Group, PerspectiveCamera, Vector3 } from 'three'
-import { spring3 } from 'math/time'
+import { Euler, Group, InstancedMesh, Matrix4, Mesh, Object3D, PerspectiveCamera, Vector3 } from 'three'
 import type { Spring } from 'math/time'
 import type { Vec3 } from 'math'
-import type { Transform3 } from '../../types/Transform3'
+import { spring3 } from 'math/time'
+import type { Transform3 } from '../../types/transform3'
+import { EPSILON_10e4 } from '../constants/epsilon'
+import { validate3DTransform } from './validation'
 
-export const EPSILON_1e7: number = 1e-7
-export const EPSILON_3e3: number = 3e-3
-export const EPSILON_10e4: number = 10e-4
+const _scaleSprings = new WeakMap<Mesh | Group, Spring<Vec3>>()
+const _scaleTarget: Vec3 = [0, 0, 0]
+const _setInstanceRotation_scratchContainer = new Object3D()
 
-const scaleSprings = new WeakMap<Mesh | Group, Spring<Vec3>>()
-const scaleGoal: Vec3 = [0, 0, 0]
-
-function setScaleSprings(target: Mesh | Group): Spring<Vec3> {
-  let state = scaleSprings.get(target)
+function _setScaleSprings(target: Mesh | Group): Spring<Vec3> {
+  let state = _scaleSprings.get(target)
   if (state === undefined) {
     state = spring3.create([target.scale.x, target.scale.y, target.scale.z])
-    scaleSprings.set(target, state)
+    _scaleSprings.set(target, state)
   }
   return state
 }
 
-export const angleDelta = (a: number, b: number): number => {
-  return Math.atan2(Math.sin(a - b), Math.cos(a - b))
-}
+export const angleDelta = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b))
 
-export const eulerDistance = (current: Euler | Transform3, target: Euler | Transform3): number => {
-  return Math.abs(angleDelta(current.x, target.x)) +
-    Math.abs(angleDelta(current.y, target.y)) +
-    Math.abs(angleDelta(current.z, target.z))
-}
-
-export const wrap = (value: number, min: number, max: number): number => {
-  const range: number = max - min
-  return ((((value - min) % range) + range) % range) + min
-}
+export const eulerDistance = (
+  current: Euler | Transform3, target: Euler | Transform3
+): number => (
+  Math.abs(angleDelta(current.x, target.x)) +
+  Math.abs(angleDelta(current.y, target.y)) +
+  Math.abs(angleDelta(current.z, target.z))
+)
 
 export const fitToPerspectiveCameraFrustum = (
   camera: PerspectiveCamera,
-  sizeVector: Vector3,
-  scaleVector: Vector3,
+  sizeVector: Vector3, // bounding box dimensions of target. 
+  scaleVector: Vector3, // scale of target.
   target: Mesh | Group,
-  targetScale: number,
-  isCallerAnEffect: boolean = false,
+  targetScale: number, // multiplier for adjusting scale.
+  isCallerReactEffect: boolean = false, // set to true if this function is invoked by a React effect. 
   frameDelta: number = 0.08,
-  zOffset?: number,
-  smoothTime: number = 0.3,
+  zOffset?: number, // distance on z-axis between target and camera.
+  smoothTime: number = 0.3, // this value is ignored when isCallerReactEffect === true
 ): void => {
-  
+
   const cameraDistanceZ: number = typeof zOffset === 'number' ? zOffset : 1
   const maxBoundingBoxDimension: number = Math.max(sizeVector.x, (sizeVector.y > 0 ? sizeVector.y : 1))
   const verticalFOVinRadians: number = (camera.fov * Math.PI) / 180
@@ -55,7 +49,7 @@ export const fitToPerspectiveCameraFrustum = (
   const targetSize: number = Math.min(visibleHeight, visibleWidth)
   const scaleFactor: number = targetScale * targetSize / (maxBoundingBoxDimension > 0 ? maxBoundingBoxDimension : 1)
 
-  if (isCallerAnEffect) {
+  if (isCallerReactEffect) {
     scaleVector.set(scaleFactor, scaleFactor, scaleFactor)
     target.scale.set(scaleFactor, scaleFactor, scaleFactor)
     return
@@ -63,13 +57,77 @@ export const fitToPerspectiveCameraFrustum = (
 
   scaleVector.set(scaleFactor, scaleFactor, scaleFactor)
 
+  // Older implementations imported easing from 'maath' to call easing.damp3().
+  // Current implementation imports spring3 and damp from 'math' to call spring3.damp()
   if (target.scale.distanceTo(scaleVector) > EPSILON_10e4) {
     // easing.damp3(target.scale, scaleVector, 0.3, frameDelta)
-    const state = setScaleSprings(target)
-    scaleGoal[0] = scaleFactor
-    scaleGoal[1] = scaleFactor
-    scaleGoal[2] = scaleFactor
-    spring3.damp(state, scaleGoal, smoothTime, frameDelta)
+    const state = _setScaleSprings(target)
+    _scaleTarget[0] = scaleFactor
+    _scaleTarget[1] = scaleFactor
+    _scaleTarget[2] = scaleFactor
+    spring3.damp(state, _scaleTarget, smoothTime, frameDelta)
     target.scale.set(state.value[0], state.value[1], state.value[2])
   }
 }
+
+// Note: a target of type Euler  will only have its .x, .y, .z values set.
+export function set3DTransform(
+  value: unknown,
+  target: Transform3 | Vector3 | Euler | [number, number, number]
+): void {
+  if (!validate3DTransform(value)) return
+
+  let x: number, y: number, z: number
+  if (Array.isArray(value)) {
+    x = value[0]
+    y = value[1]
+    z = value[2]
+  }
+  else {
+    x = value.x
+    y = value.y
+    z = value.z
+  }
+
+  if (target instanceof Vector3 || target instanceof Euler) {
+    if (x !== target.x || y !== target.y || z !== target.z) target.set(x, y, z)
+    return
+  }
+
+  if (Array.isArray(target)) {
+    target[0] = x
+    target[1] = y
+    target[2] = z
+    return
+  }
+
+  target.x = x
+  target.y = y
+  target.z = z
+}
+
+
+export function setInstanceRotation(
+  instancedMesh: InstancedMesh,
+  instanceID: number,
+  instanceMatrix: Matrix4,
+  axis: Vector3,
+  angleAmount: number
+): void {
+  if (!instancedMesh || !(instancedMesh instanceof InstancedMesh)) return
+  if (!axis || !(axis instanceof Vector3)) return
+  if (typeof angleAmount !== 'number' || Number.isNaN(angleAmount)) return
+  if (typeof instanceID !== 'number' || Number.isNaN(instanceID)) return
+
+  instancedMesh.getMatrixAt(instanceID, instanceMatrix)
+  instanceMatrix.decompose(
+    _setInstanceRotation_scratchContainer.position,
+    _setInstanceRotation_scratchContainer.quaternion,
+    _setInstanceRotation_scratchContainer.scale
+  )
+  _setInstanceRotation_scratchContainer.rotateOnAxis(axis, angleAmount)
+  _setInstanceRotation_scratchContainer.updateMatrix()
+  instancedMesh.setMatrixAt(instanceID, _setInstanceRotation_scratchContainer.matrix)
+  instancedMesh.instanceMatrix.needsUpdate = true
+}
+

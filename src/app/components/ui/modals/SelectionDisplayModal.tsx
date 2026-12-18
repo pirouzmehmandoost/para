@@ -1,13 +1,13 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useMemo } from 'react'
+import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import type { Easing } from 'framer-motion'
 import { AnimatePresence, motion, useReducedMotion, Variants } from 'framer-motion'
-import { type Easing } from 'framer-motion'
-import useProjectStore from '@/app/stores/projectStore'
+import type { Project } from '../../../../types/project'
+import useProjectStore from '@stores/projectStore'
 import useSelection from '@stores/selectionStore'
-import type { Project } from '@/types/project'
 
 const reset = useSelection.getState().reset
 
