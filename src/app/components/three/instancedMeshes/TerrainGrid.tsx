@@ -121,9 +121,9 @@ const TerrainGrid = ({
     for (let row = 0; row < gridRows; row++) {
       for (let column = 0; column < gridColumns; column++) {
         instanceTransformsRef.current.position.set(
-          column * instanceSizeZ * gridSpacingZ + gridCenterZ,
+          column * instanceSizeX * gridSpacingX + gridCenterX,
           0,
-          row * instanceSizeX * gridSpacingX + gridCenterX
+          row * instanceSizeZ * gridSpacingZ + gridCenterZ
         )
         instanceTransformsRef.current.updateMatrix()
         instancedMeshRef.current.setMatrixAt(instanceID, instanceTransformsRef.current.matrix)
