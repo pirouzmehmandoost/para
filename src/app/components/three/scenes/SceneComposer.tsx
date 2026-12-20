@@ -1,6 +1,6 @@
 'use client'
 
-import { startTransition, useCallback, useLayoutEffect, useEffect, useMemo, useRef } from 'react'
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Object3D } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { useThree } from '@react-three/fiber'
@@ -12,7 +12,7 @@ import useSelection from '@stores/selectionStore'
 import Carousel from '../rigs/Carousel'
 import ProjectMesh from '../meshes/ProjectMesh'
 import TerrainGrid from '../instancedMeshes/TerrainGrid'
-import { terrainFileUrl } from '@constants/terrainConfig'
+import terrainConfig from '@constants/terrainConfig'
 
 // Commented out for now:
 // For testing purposes, I create a simple capsule mesh and attach it to the scene.
@@ -128,7 +128,7 @@ const SceneComposer = () => {
         })
       )}
       <TerrainGrid
-        url={terrainFileUrl}
+        url={terrainConfig.url}
         nodeName={'terrain_2_low_poly'}
         materialID={'terrain'}
         rotation={terrainGridRotation}
