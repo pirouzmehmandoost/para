@@ -1,106 +1,96 @@
-import { LinearSRGBColorSpace, NoColorSpace, SRGBColorSpace, DataTexture, RedFormat, UnsignedByteType } from 'three'
-
-export function getColorSpace(property: string): string {
-  switch (property) {
-    case 'map':
-    case 'emissiveMap':
-    case 'specularColorMap':
-    case 'sheenColorMap':
-      return SRGBColorSpace
-    case 'envMap':
-    case 'lightMap':
-      return LinearSRGBColorSpace
-    case 'alphaMap':
-    case 'aoMap':
-    case 'bumpMap':
-    case 'clearcoatMap':
-    case 'clearcoatNormalMap':
-    case 'clearcoatRoughnessMap':
-    case 'displacementMap':
-    case 'iridescenceMap':
-    case 'iridescenceThicknessMap':
-    case 'metalnessMap':
-    case 'normalMap':
-    case 'roughnessMap':
-    case 'specularIntensityMap':
-    case 'thicknessmap':
-    case 'transmissionMap':
-    default:
-      return NoColorSpace
-  }
-}
-
-function _fillArrayBuffer(
-  uint8ArrayBuffer: Uint8Array,
-  r: number = 255,
-  g: number = 255,
-  b: number = 255,
-  a?: number
+import { MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
+import { easing } from 'maath'
+import { EPSILON_10e4 } from '../constants/epsilon'
+import { validateTextureMapType, validateStandardTextureMapType } from './validation'
+import type { TextureKey, StandardMaterialKey } from '../../types/textureKeys'
+// Copies a texture map from one Material into another and sets to.needsUpdate = true
+// to[slot] and from[slot] must be non-null and point to different instances of Texture or DataTexture.
+function _copyMaterialTexture(
+  from: MeshPhysicalMaterial | MeshStandardMaterial,
+  to: MeshPhysicalMaterial | MeshStandardMaterial, // the material to update
+  slot: string
 ): void {
-  if (typeof a === 'number') {
-    for (let i = 0; i < uint8ArrayBuffer.length; i += 4) {
-      uint8ArrayBuffer[i] = r
-      uint8ArrayBuffer[i + 1] = g
-      uint8ArrayBuffer[i + 2] = b
-      uint8ArrayBuffer[i + 3] = a
+  if (!validateTextureMapType(slot) || !to || !from) return
+  if (to instanceof MeshPhysicalMaterial && from instanceof MeshPhysicalMaterial) {
+    const key1 = slot satisfies TextureKey
+    if (key1 in to && key1 in from && to[key1]?.uuid?.length && to[key1].uuid !== from[key1]?.uuid) {
+      to[key1] = from?.[key1]
+      to.needsUpdate = true
+      return
     }
   }
-  else {
-    for (let i = 0; i < uint8ArrayBuffer.length; i += 3) {
-      uint8ArrayBuffer[i] = r
-      uint8ArrayBuffer[i + 1] = g
-      uint8ArrayBuffer[i + 2] = b
+  if (validateStandardTextureMapType(slot)) {
+    const key2 = slot satisfies StandardMaterialKey
+    if (key2 in to && key2 in from && to[key2]?.uuid?.length && to[key2].uuid !== from[key2]?.uuid) {
+      to[key2] = from?.[key2]
+      to.needsUpdate = true
+      return
     }
   }
 }
 
-export function generateUint8ArrayBuffer(resolution: number = 1024, mapType: string = 'map'): Uint8Array | null {
-  if (mapType.length && resolution > 0 && (resolution & (resolution - 1)) === 0) {
-    const data = new Uint8Array(resolution)
-    switch (mapType) {
-      case 'bumpMap':
-      case 'displacementMap':
-        data.fill(0)
-        break
-      case 'clearcoatNormalMap':
-      case 'normalMap':
-        _fillArrayBuffer(data, 128, 128, 255, 255)
-        break
-      case 'map':
-      case 'clearcoatMap':
-      case 'clearcoatRoughnessMap':
-      case 'roughnessMap':
-      case 'transmissionMap':
-      default:
-        _fillArrayBuffer(data, 255, 255, 255, 255)
-        break
-    }
-    return data
-  }
-  return null
+// Note that these map slots are never null for any material owned by materialStore. See `src/app/stores/materialStore.ts`
+function _copyTextureMaps(
+  from: MeshPhysicalMaterial | MeshStandardMaterial,
+  to: MeshPhysicalMaterial | MeshStandardMaterial, // the material to update
+  transmissive: boolean = false
+): void {
+  if (!to || !from) return
+  _copyMaterialTexture(from, to, 'bumpMap')
+  _copyMaterialTexture(from, to, 'clearcoatMap')
+  _copyMaterialTexture(from, to, 'clearcoatRoughnessMap')
+  _copyMaterialTexture(from, to, 'map')
+  _copyMaterialTexture(from, to, 'roughnessMap')
+  _copyMaterialTexture(from, to, 'normalMap')
+  if (
+    transmissive && to instanceof MeshPhysicalMaterial && from instanceof MeshPhysicalMaterial
+  ) _copyMaterialTexture(from, to, 'transmissionMap')
 }
 
-export function generateDataTexture(arrayBuffer: Uint8Array, mapType: string): DataTexture {
-  let data = {} as DataTexture | null
-  let resolution: number = 0
-
-  switch (mapType) {
-    case 'displacementMap':
-      resolution = Math.sqrt(arrayBuffer.length)
-      data = new DataTexture(arrayBuffer, resolution, resolution, RedFormat, UnsignedByteType)
-      break
-    default:
-      resolution = Math.sqrt(arrayBuffer.length / 4)
-      data = new DataTexture(arrayBuffer, resolution, resolution)
+// copyShaderDefiningProperties sets properties that should trigger shader program recompilation when they are changed.
+// It does not set properties with values that are continuous and can be eased over time.
+// transparent must be true in order to set to.transparent = true.
+// Note that this function does not flip to.transparent to false.
+export function copyShaderDefiningProperties(
+  from: MeshPhysicalMaterial | MeshStandardMaterial,
+  to: MeshPhysicalMaterial | MeshStandardMaterial, // the material to update
+  transparent: boolean = false,
+): void {
+  if (!from || !to) return
+  if (from.side !== to.side) {
+    to.side = from.side
+    to.needsUpdate = true
   }
-
-  data.colorSpace = getColorSpace(mapType)
-  data.name = `_${mapType}DataTexture`
-  data.needsUpdate = true
-
-  return data
+  if (transparent === true && to.transparent === false && from.transparent !== to.transparent) {
+    to.transparent = true
+    to.needsUpdate = true
+  }
+  _copyTextureMaps(from, to, transparent)
 }
 
-// export function _generateDataTexture(mapType: string, resolution: number) {
-//   return generateDataTexture(generateUint8ArrayBuffer(resolution, mapType) as Uint8Array, mapType)
-// }
+// easeMaterialProperties eases continuous material property values.
+export function easeMaterialProperties(
+  from: MeshPhysicalMaterial | MeshStandardMaterial,
+  to: MeshPhysicalMaterial | MeshStandardMaterial, // the material to update
+  speed: number,
+  frameDelta: number,
+): void {
+  if (!to || !from) return
+  if (Math.abs(from.bumpScale - to.bumpScale) > EPSILON_10e4) easing.damp(from, 'bumpScale', to.bumpScale, speed, frameDelta)
+  if (!from.color.equals(to.color)) easing.dampC(from.color, to.color, speed, frameDelta)
+  if (Math.abs(from.metalness - to.metalness) > EPSILON_10e4) easing.damp(from, 'metalness', to.metalness, speed, frameDelta)
+  if (Math.abs(from.roughness - to.roughness) > EPSILON_10e4) easing.damp(from, 'roughness', to.roughness, speed, frameDelta)
+  if (Math.abs(from.opacity - to.opacity) > EPSILON_10e4) easing.damp(from, 'opacity', to.opacity, speed, frameDelta)
+
+  if (!(to instanceof MeshPhysicalMaterial && from instanceof MeshPhysicalMaterial)) return
+
+  if (Math.abs(from.clearcoat - to.clearcoat) > EPSILON_10e4) easing.damp(from, 'clearcoat', to.clearcoat, speed, frameDelta)
+  if (Math.abs(from.clearcoatRoughness - to.clearcoatRoughness) > EPSILON_10e4) easing.damp(from, 'clearcoatRoughness', to.clearcoatRoughness, speed, frameDelta)
+  if (Math.abs(from.diffuseRoughness - to.diffuseRoughness) > EPSILON_10e4) easing.damp(from, 'diffuseRoughness', to.diffuseRoughness, speed, frameDelta)
+  if (Math.abs(from.ior - to.ior) > EPSILON_10e4) easing.damp(from, 'ior', to.ior, speed, frameDelta)
+  if (Math.abs(from.thickness - to.thickness) > EPSILON_10e4) easing.damp(from, 'thickness', to.thickness, speed, frameDelta)
+  if (
+    from.transparent === true && to.transmission > EPSILON_10e4 && from.transmission > EPSILON_10e4 &&
+    (Math.abs(from.transmission - to.transmission) > EPSILON_10e4)
+  ) easing.damp(from, 'transmission', to.transmission, speed, frameDelta)
+}
