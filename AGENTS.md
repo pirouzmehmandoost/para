@@ -10,7 +10,6 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-
 <!-- BEGIN:nextjs-agent-feedback -->
 
 ## Report Next.js feedback
@@ -32,21 +31,24 @@ Before the final response, run one reporting pass. If candidates remain, from th
 
 <!-- END:nextjs-agent-feedback -->
 
+- Explanations use concrete code, measured numbers and correct terms. 
+- In reviews, state each finding's trigger exactly (which prop, which value or change, which line) and never compress language into shorthand.
 
 ## Coding Conventions
 
-* Prefer TypeScript (`.tsx`/`.ts`) for new components and utilities.
-* React Three Fiber components are located in `src/app/components/three/`.
-* Reusable React components are located in `src/app/components/ui/`.
-* Zustand stores are located in `src/app/stores`.
-* Utility functions are located in `src/lib/utils`.
-* Reusable TypeScript types and interfaces are located in `src/types`
-* TargetRegistry is located in `src/lib/targetRegistry`.
+- Prefer TypeScript (`.tsx`, `.ts`) for new components and utilities.
+- React Three Fiber components are located in `src/app/components/three/`.
+- Reusable React components are located in `src/app/components/ui/`.
+- Zustand stores are located in `src/app/stores`.
+- Utility functions are located in `src/lib/utils`.
+- Reusable constants are located in `src/lib/constants`.
+- TargetRegistry is located in `src/lib/targetRegistry`.
+- Reusable TypeScript types and interfaces are located in `src/types`.
 
-### R3F (@react-three/fiber)
+### Three.js and React Three Fiber Conventions (@react-three/fiber, @react-three/drei)
 
-* `useFrame` runs a callback on each animation frame in R3F components. Keep ontinuous animation updates out of React state. Do not drive animation by calling React state setters on every frame in `useFrame` or on every pointer movement in `onPointerMove`; mutate the relevant objects through refs instead. React state updates go through React's scheduler and can trigger component renders, although React can skip an update when the state is unchanged.
+- `useFrame` runs a callback on each animation frame in R3F components. Keep ontinuous animation updates out of React state. Do not drive animation by calling React state setters on every frame in `useFrame` or on every pointer movement in `onPointerMove`; mutate the relevant objects through refs instead. React state updates go through React's scheduler and can trigger component renders, although React can skip an update when the state is unchanged.
 
-* Reuse objects across frames instead of allocating new objects on every `useFrame` call. This includes allocations made by functions called from `useFrame`. Allocate reusable objects outside the callback where possible. Necessary allocations inside the callback must be limited to one-time initialization or infrequent resource changes, with a comment explaining the condition that prevents allocation on every frame.
+- Reuse objects across frames instead of allocating new objects on every `useFrame` call. This includes allocations made by functions called from `useFrame`. Allocate reusable objects outside the callback where possible. Necessary allocations inside the callback must be limited to one-time initialization or infrequent resource changes, with a comment explaining the condition that prevents allocation on every frame.
 
-* Avoid React subscriptions to rapidly changing animation values in Zustand. Read those values directly inside `useFrame`, for example: `useFrame(() => (ref.current.position.x = api.getState().x))`. Calling `getState()` reads the current state without subscribing. It does not prevent other subscribed components from receiving store updates.
+- Avoid React subscriptions to rapidly changing animation values in Zustand. Read those values directly inside `useFrame`, for example: `useFrame(() => (ref.current.position.x = api.getState().x))`. Calling `getState()` reads the current state without subscribing. It does not prevent other subscribed components from receiving store updates.
