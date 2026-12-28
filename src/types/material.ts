@@ -18,7 +18,7 @@ export interface MaterialProperties {
   clearcoatNormalScale?: Vector2
   clearcoatRoughness?: number
   clearcoatRoughnessMap?: DataTexture | Texture
-  color: string
+  color: string | number
   diffuseRoughness?: number
   diffuseRoughnessMap?: DataTexture | Texture
   flatShading: boolean

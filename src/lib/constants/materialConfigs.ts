@@ -15,7 +15,7 @@ const _defaultTextures = {
 
 export const physicalMaterialConfig: MaterialProperties = {
   bumpMap: _defaultTextures.bumpMap,
-  color: '#2f2f2f',
+  color: 0x2f2f2f,
   clearcoat: EPSILON_1e7,
   clearcoatRoughness: 1,
   clearcoatMap: _defaultTextures.clearcoatMap,
@@ -36,7 +36,7 @@ export const physicalMaterialConfig: MaterialProperties = {
 }
 
 export const standardMaterialConfig: MaterialProperties = {
-  color: '#101010',
+  color: 0x101010,
   flatShading: false,
   metalness: 0.8,
   name: 'default_standard_material',
