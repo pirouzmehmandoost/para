@@ -5,9 +5,12 @@ import { createPlaceholderTexture } from '@utils/textureUtils'
 
 const _defaultTextures = {
   bumpMap: createPlaceholderTexture('bumpMap'),
+  clearcoatMap: createPlaceholderTexture('clearcoatMap'),
+  clearcoatNormalMap: createPlaceholderTexture('normalMap'),
+  clearcoatRoughnessMap: createPlaceholderTexture('clearcoatRoughnessMap'),
   map: createPlaceholderTexture('map'),
   normalMap: createPlaceholderTexture('normalMap'),
-  roughnessMap: createPlaceholderTexture('roughnessMap')
+  roughnessMap: createPlaceholderTexture('roughnessMap'),
 }
 
 export const physicalMaterialConfig: MaterialProperties = {
@@ -15,14 +18,21 @@ export const physicalMaterialConfig: MaterialProperties = {
   color: '#2f2f2f',
   clearcoat: EPSILON_1e7,
   clearcoatRoughness: 1,
+  clearcoatMap: _defaultTextures.clearcoatMap,
+  clearcoatRoughnessMap: _defaultTextures.clearcoatRoughnessMap,
+  clearcoatNormalMap: _defaultTextures.clearcoatNormalMap,
   diffuseRoughness: EPSILON_1e7,
   flatShading: false,
   ior: 1.5,
   map: _defaultTextures.map,
   name: 'default_physical_material',
+  normalMap: _defaultTextures.normalMap,
   roughnessMap: _defaultTextures.roughnessMap,
   side: FrontSide,
-  userData: { texturesInitialized: false }
+  userData: {
+    requiresTextures: false, 
+    texturesInitialized: true,
+  },
 }
 
 export const standardMaterialConfig: MaterialProperties = {
@@ -34,7 +44,10 @@ export const standardMaterialConfig: MaterialProperties = {
   roughness: 1,
   side: FrontSide,
   normalMap: _defaultTextures.normalMap,
-  userData: { texturesInitialized: false }
+  userData: {
+    requiresTextures: false,
+    texturesInitialized: true,
+  },
 }
 
 const materialConfigs = { physicalMaterialConfig, standardMaterialConfig }

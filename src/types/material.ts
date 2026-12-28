@@ -10,22 +10,37 @@ export interface MaterialRecord {
   textures?: TextureRecords
 }
 export interface MaterialProperties {
-  color: string
-  flatShading: boolean
-  name: string
-  side: Side
-  userData: { texturesInitialized: boolean }
   bumpMap?: DataTexture | Texture
   bumpScale?: number
   clearcoat?: number
+  clearcoatMap?: DataTexture | Texture
+  clearcoatNormalMap?: DataTexture | Texture
+  clearcoatNormalScale?: Vector2
   clearcoatRoughness?: number
+  clearcoatRoughnessMap?: DataTexture | Texture
+  color: string
   diffuseRoughness?: number
+  diffuseRoughnessMap?: DataTexture | Texture
+  flatShading: boolean
   ior?: number
   map?: DataTexture | Texture
   metalness?: number
+  name: string
   normalMap?: DataTexture | Texture
   normalScale?: Vector2
   roughness?: number
   roughnessMap?: DataTexture | Texture
-  diffuseRoughnessMap?: DataTexture | Texture
+  side: Side
+  userData: {
+    requiresTextures: boolean
+    texturesInitialized: boolean
+    bumpMap?: string
+    clearcoatMap?: string
+    clearcoatNormalMap?: string
+    clearcoatRoughnessMap?: string
+    diffuseRoughnessMap?: string
+    map?: string
+    normalMap?: string
+    roughnessMap?: string
+  }
 }

@@ -17,7 +17,7 @@ import carouselConfig from '@constants/carouselConfig'
 import { physicalMaterialConfig } from '@constants/materialConfigs'
 
 const CAMERA_OFFSET_DISTANCE_Z: number = carouselConfig.OFFSET_POSITION.z
-const FOCUS_MODE_Z_OFFSET: number = 20
+const FOCUS_MODE_Z_OFFSET: number = 15
 
 const POSITION_CONTROL_MODE: Record<string, string> = {
   ENABLED: 'ENABLED',
@@ -245,7 +245,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
       0,
       0,
       FOCUS_MODE_Z_OFFSET,
-      1.5,
+      (isFocused ? 1.5 : 1),
       clampedDelta
     )
 
@@ -256,7 +256,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
       defaultRotationRef.current,
       deltaRotation,
       rotationSpeed,
-      1.5,
+      (isFocused ? 1.5 : 1),
       clampedDelta
     )
 

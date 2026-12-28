@@ -39,12 +39,15 @@ export function getColorSpace(property: string): string {
 // Texels that leave each texture map's shader formula unchanged.
 // bumpMap and displacementMap only read R; their alpha is unused.
 export const NEUTRAL_TEXELS = {
-  map: [255, 255, 255, 255],
+  bumpMap: [0, 0, 0, 255],
+  clearcoatMap: [0, 0, 0, 255],
+  clearcoatNormalMap: [128, 128, 255, 255],
+  clearcoatRoughnessMap: [255, 255, 255, 255],
   roughnessMap: [255, 255, 255, 255],
   diffuseRoughnessMap: [255, 255, 255, 255],
-  normalMap: [128, 128, 255, 255],
-  bumpMap: [0, 0, 0, 255],
   displacementMap: [0, 0, 0, 255],
+  map: [255, 255, 255, 255],
+  normalMap: [128, 128, 255, 255],
 } as const
 
 export type PlaceholderMapType = keyof typeof NEUTRAL_TEXELS

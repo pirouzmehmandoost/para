@@ -1,9 +1,9 @@
 import { create } from 'zustand'
 import type { ExtractState } from 'zustand'
-import { DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, Texture, Vector2 } from 'three'
-import { EPSILON_1e7 } from '@constants/epsilon'
+import { FrontSide, MeshPhysicalMaterial, MeshStandardMaterial, Texture, Vector2 } from 'three'
 import type { TextureKey } from '../../types/textureKeys'
 import type { MaterialProperties, MaterialRecord } from '../../types/material'
+import { EPSILON_1e7 } from '@utils/numberUtils'
 import { validateTextureMapType, validateString } from '@utils/validation'
 import { getColorSpace, createPlaceholderTexture } from '@utils/textureUtils'
 
@@ -45,76 +45,106 @@ const _placeholderTextures = {
   map: createPlaceholderTexture('map'),
   normalMap: createPlaceholderTexture('normalMap'),
   roughnessMap: createPlaceholderTexture('roughnessMap'),
+  clearcoatMap: createPlaceholderTexture('clearcoatMap'),
+  clearcoatRoughnessMap: createPlaceholderTexture('clearcoatRoughnessMap'),
 }
 
 const _selectedMaterialsCache: Map<string, SelectedMaterials> = new Map()
 
 const _storeMaterialProperties: Record<MaterialKey, MaterialProperties> = {
   [`gloss_black`]: {
-    bumpScale: 2,
-    clearcoat: 0.8,
+    bumpScale: 0,
+    clearcoat: EPSILON_1e7,
     clearcoatRoughness: 1,
+    clearcoatMap: _placeholderTextures.clearcoatMap,
+    clearcoatRoughnessMap: _placeholderTextures.clearcoatRoughnessMap,
     color: '#000000',
     diffuseRoughness: 1,
     flatShading: false,
     ior: 1.5,
     name: 'gloss_black',
-    roughness: 0.5,
-    side: DoubleSide,
-    bumpMap: _placeholderTextures.bumpMap,
-    map: _placeholderTextures.map,
-    roughnessMap: _placeholderTextures.roughnessMap,
-    userData: { texturesInitialized: true } // true because it won't receive loaded texture maps
-  },
-  [`matte_black`]: {
-    bumpScale: 2,
-    clearcoat: EPSILON_1e7,
-    clearcoatRoughness: 1,
-    color: '#101010',
-    diffuseRoughness: 1,
-    flatShading: false,
-    ior: 1.6,
-    name: 'matte_black',
-    roughness: 0.75,
-    side: DoubleSide,
-    bumpMap: _placeholderTextures.bumpMap,
-    map: _placeholderTextures.map,
-    roughnessMap: _placeholderTextures.roughnessMap,
-    userData: { texturesInitialized: true } // true because it won't receive loaded texture maps
-  },
-  [`stained_matte_black`]: {
-    bumpScale: 0.25,
-    clearcoat: EPSILON_1e7,
-    clearcoatRoughness: 1,
-    color: '#2c2c2c',
-    diffuseRoughness: 1,
-    flatShading: false,
-    ior: 1.5,
-    name: 'stained_matte_black',
-    roughness: 0.7,
-    side: DoubleSide,
-    bumpMap: _placeholderTextures.bumpMap,
-    map: _placeholderTextures.map,
-    roughnessMap: _placeholderTextures.roughnessMap,
-    userData: { texturesInitialized: false }
-  },
-  [`terrain`]: {
-    clearcoat: EPSILON_1e7,
-    clearcoatRoughness: 1,
-    color: '#101010',
-    diffuseRoughness: 0.3,
-    flatShading: false,
-    ior: 1.5,
-    metalness: 0.8,
-    name: 'terrain',
-    normalScale: new Vector2(1.5, -1),
-    roughness: 1,
-    side: DoubleSide,
+    roughness: 0.55,
+    side: FrontSide,
     bumpMap: _placeholderTextures.bumpMap,
     map: _placeholderTextures.map,
     normalMap: _placeholderTextures.normalMap,
     roughnessMap: _placeholderTextures.roughnessMap,
-    userData: { texturesInitialized: false }
+    userData: {
+      requiresTextures: false,
+      texturesInitialized: true
+    }
+  },
+  [`matte_black`]: {
+    bumpScale: 0,
+    clearcoat: EPSILON_1e7,
+    clearcoatRoughness: 1,
+    clearcoatMap: _placeholderTextures.clearcoatMap,
+    clearcoatRoughnessMap: _placeholderTextures.clearcoatRoughnessMap,
+    color: '#101010',
+    diffuseRoughness: 1,
+    flatShading: false,
+    ior: 1.5,
+    name: 'matte_black',
+    roughness: 0.75,
+    side: FrontSide,
+    bumpMap: _placeholderTextures.bumpMap,
+    map: _placeholderTextures.map,
+    normalMap: _placeholderTextures.normalMap,
+    roughnessMap: _placeholderTextures.roughnessMap,
+    userData: {
+      requiresTextures: false,
+      texturesInitialized: true
+    }
+  },
+  [`stained_matte_black`]: {
+    bumpScale: -1,
+    clearcoat: 0.5,
+    clearcoatMap: _placeholderTextures.clearcoatMap,
+    clearcoatRoughness: 0.9,
+    clearcoatRoughnessMap: _placeholderTextures.clearcoatRoughnessMap,
+    color: '#2C2C2C',
+    diffuseRoughness: 1,
+    flatShading: false,
+    ior: 1.5,
+    name: 'stained_matte_black',
+    roughness: 0.8,
+    side: FrontSide,
+    bumpMap: _placeholderTextures.bumpMap,
+    map: _placeholderTextures.map,
+    normalMap: _placeholderTextures.normalMap,
+    roughnessMap: _placeholderTextures.roughnessMap,
+    userData: {
+      requiresTextures: true,
+      texturesInitialized: false,
+      map: '/images/materials/stained_matte_black/stained_black_diffuse.ktx2',
+      bumpMap: '/images/materials/stained_matte_black/stained_black_roughness.ktx2',
+      clearcoatMap: '/images/materials/stained_matte_black/stained_black_roughness.ktx2',
+      clearcoatRoughnessMap: '/images/materials/stained_matte_black/stained_black_roughness.ktx2',
+    },
+  },
+  [`terrain`]: {
+    clearcoat: EPSILON_1e7,
+    clearcoatRoughness: 1,
+    clearcoatMap: _placeholderTextures.clearcoatMap,
+    clearcoatRoughnessMap: _placeholderTextures.clearcoatRoughnessMap,
+    color: '#000000',
+    diffuseRoughness: 0.1,
+    flatShading: false,
+    ior: 1.4,
+    metalness: 0.3,
+    name: 'terrain',
+    normalScale: new Vector2(1, -1),
+    roughness: 1,
+    side: FrontSide,
+    bumpMap: _placeholderTextures.bumpMap,
+    map: _placeholderTextures.map,
+    normalMap: _placeholderTextures.normalMap,
+    roughnessMap: _placeholderTextures.roughnessMap,
+    userData: {
+      requiresTextures: true,
+      texturesInitialized: false,
+      normalMap: '/images/materials/terrain/terrain_normal_2_2k.ktx2',
+    },
   }
 }
 
@@ -136,7 +166,9 @@ const storeMaterials: Record<MaterialKey, MaterialRecord> = {
     textures: {
       [`map`]: 'https://5aihfmsahakbuihc.public.blob.vercel-storage.com/images/materials/stained_matte_black/stained_black_diffuse.ktx2',
       [`bumpMap`]: 'https://5aihfmsahakbuihc.public.blob.vercel-storage.com/images/materials/stained_matte_black/stained_black_roughness.ktx2',
-      [`roughnessMap`]: 'https://5aihfmsahakbuihc.public.blob.vercel-storage.com/images/materials/stained_matte_black/stained_black_roughness.ktx2',
+      // [`roughnessMap`]: 'https://5aihfmsahakbuihc.public.blob.vercel-storage.com/images/materials/stained_matte_black/stained_black_roughness.ktx2',
+      [`clearcoatMap`]: 'https://5aihfmsahakbuihc.public.blob.vercel-storage.com/images/materials/stained_matte_black/stained_black_roughness.ktx2',
+      [`clearcoatRoughnessMap`]: 'https://5aihfmsahakbuihc.public.blob.vercel-storage.com/images/materials/stained_matte_black/stained_black_roughness.ktx2',
     },
   },
   [`terrain`]: {

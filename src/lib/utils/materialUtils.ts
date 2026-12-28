@@ -94,6 +94,7 @@ export function easeMaterialProperties(
     from.transparent === true && from.transmission > EPSILON_1e7 &&
     (Math.abs(from.transmission - to.transmission) > EPSILON_10e4)
   ) {
+    // clamp goal transition value between 1e7 and 1 in case to.transmission is 0.
     const goalValue = wrapNumber(to.transmission, EPSILON_1e7, 1)
     easing.damp(from, 'transmission', goalValue, speed, frameDelta)
   }
