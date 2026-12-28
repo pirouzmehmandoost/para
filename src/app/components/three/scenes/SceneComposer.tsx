@@ -136,8 +136,8 @@ const SceneComposer = () => {
         rows={3}
         columns={3}
         rowSpacing={0.989}
-        columnSpacing={0.99}
-        scaleFactor={8.5}
+        columnSpacing={0.9999}
+        scaleFactor={7.9}
       />
       <Carousel
         defaultPosition={carouselDefaultPosition}
@@ -148,8 +148,9 @@ const SceneComposer = () => {
         manualDwellTime={15}
         swipeDistanceThreshold={0.2}
         swipeTimeThreshold={600}
-        aimStartDistance={400}
-        aimLockDistance={100}
+        aimStartDistance={360}
+        aimLockDistance={181}
+        travelSpeed={1}
       />
     </>
   )
