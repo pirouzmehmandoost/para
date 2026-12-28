@@ -1,7 +1,7 @@
 'use client'
 
 import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { BufferGeometry, Camera, Euler, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three'
+import { Box3, BufferGeometry, Camera, Euler, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import type { ThreeEvent } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
@@ -115,22 +115,23 @@ const ProjectMesh = (props: ProjectMeshProps) => {
   useLayoutEffect(() => {
     if (!geometry || !meshRef.current || !meshRef.current?.geometry) return
 
-    if (meshRef.current.geometry.boundingBox) {
+    if (!meshRef.current.geometry.boundingBox) {
       meshRef.current.geometry.computeBoundingBox()
+    }
+    if (meshRef.current.geometry.boundingBox instanceof Box3) {
       meshRef.current.geometry.boundingBox.getSize(_scratchSizeRef.current)
-
-      if (camera instanceof PerspectiveCamera) {
-        fitToPerspectiveCameraFrustum(
-          camera,
-          _scratchSizeRef.current,
-          scaleRef.current,
-          meshRef.current,
-          scale,
-          true,
-          0.08,
-          CAMERA_OFFSET_DISTANCE_Z
-        )
-      }
+    }
+    if (camera instanceof PerspectiveCamera) {
+      fitToPerspectiveCameraFrustum(
+        camera,
+        _scratchSizeRef.current,
+        scaleRef.current,
+        meshRef.current,
+        scale,
+        true,
+        0.08,
+        CAMERA_OFFSET_DISTANCE_Z
+      )
     }
   }, [camera, geometry, scale])
 
