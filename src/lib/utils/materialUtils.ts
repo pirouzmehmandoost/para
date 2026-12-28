@@ -1,8 +1,9 @@
 import { MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
 import { easing } from 'maath'
-import { EPSILON_10e4 } from '../constants/epsilon'
+import { EPSILON_10e4, EPSILON_1e7, wrapNumber } from './numberUtils'
 import { validateTextureMapType, validateStandardTextureMapType } from './validation'
 import type { TextureKey, StandardMaterialKey } from '../../types/textureKeys'
+
 // Copies a texture map from one Material into another and sets to.needsUpdate = true
 // to[slot] and from[slot] must be non-null and point to different instances of Texture or DataTexture.
 function _copyMaterialTexture(
@@ -70,8 +71,8 @@ export function copyShaderDefiningProperties(
 
 // easeMaterialProperties eases continuous material property values.
 export function easeMaterialProperties(
-  from: MeshPhysicalMaterial | MeshStandardMaterial,
-  to: MeshPhysicalMaterial | MeshStandardMaterial, // the material to update
+  from: MeshPhysicalMaterial | MeshStandardMaterial, // the material to update
+  to: MeshPhysicalMaterial | MeshStandardMaterial,  // the material with goal property values
   speed: number,
   frameDelta: number,
 ): void {
@@ -90,7 +91,10 @@ export function easeMaterialProperties(
   if (Math.abs(from.ior - to.ior) > EPSILON_10e4) easing.damp(from, 'ior', to.ior, speed, frameDelta)
   if (Math.abs(from.thickness - to.thickness) > EPSILON_10e4) easing.damp(from, 'thickness', to.thickness, speed, frameDelta)
   if (
-    from.transparent === true && to.transmission > EPSILON_10e4 && from.transmission > EPSILON_10e4 &&
+    from.transparent === true && from.transmission > EPSILON_1e7 &&
     (Math.abs(from.transmission - to.transmission) > EPSILON_10e4)
-  ) easing.damp(from, 'transmission', to.transmission, speed, frameDelta)
+  ) {
+    const goalValue = wrapNumber(to.transmission, EPSILON_1e7, 1)
+    easing.damp(from, 'transmission', goalValue, speed, frameDelta)
+  }
 }

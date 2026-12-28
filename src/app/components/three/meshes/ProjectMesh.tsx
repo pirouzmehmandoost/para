@@ -1,6 +1,6 @@
 'use client'
 
-import { memo, useEffect, useLayoutEffect, useRef } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { BufferGeometry, Camera, Euler, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, OrthographicCamera, PerspectiveCamera, Vector3 } from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import type { ThreeEvent } from '@react-three/fiber'
@@ -10,12 +10,11 @@ import type { Transform3 } from '../../../../types/transform3'
 import type { MaterialStoreState } from '@stores/materialStore'
 import { eulerDistance, fitToPerspectiveCameraFrustum } from '@utils/animationUtils'
 import { easeMaterialProperties, copyShaderDefiningProperties } from '@utils/materialUtils'
-import { EPSILON_3e3 } from '@constants/epsilon'
-import carouselConfig from '@constants/carouselConfig'
-import { physicalMaterialConfig } from '@constants/materialConfigs'
+import { EPSILON_3e3, wrapNumber } from '@utils/numberUtils'
 import useMaterial from '@stores/materialStore'
 import useSelection from '@stores/selectionStore'
-// import { applyEdgeDiffuseRoughnessMap } from '@utils/diffuseRoughnessMap'
+import carouselConfig from '@constants/carouselConfig'
+import { physicalMaterialConfig } from '@constants/materialConfigs'
 
 const CAMERA_OFFSET_DISTANCE_Z: number = carouselConfig.OFFSET_POSITION.z
 const FOCUS_MODE_Z_OFFSET: number = 20
@@ -31,22 +30,13 @@ const ROTATION_CONTROL_MODE: Record<string, string> = {
   MANUAL: 'MANUAL'
 }
 
-function getRotationMode(
+function _getRotationMode(
   selectedAndFocused: boolean,
   autoRotationActive: boolean
 ): string {
   if (!selectedAndFocused) return ROTATION_CONTROL_MODE.IDLE
   if (autoRotationActive) return ROTATION_CONTROL_MODE.AUTO
   return ROTATION_CONTROL_MODE.MANUAL
-}
-
-function wrapNumber(
-  value: number,
-  min: number,
-  max: number,
-): number {
-  const range: number = max - min
-  return ((((value - min) % range) + range) % range) + min
 }
 
 interface ProjectMeshProps {
@@ -115,22 +105,31 @@ const ProjectMesh = (props: ProjectMeshProps) => {
   }, [geometry, px, py, pz])
 
   useLayoutEffect(() => {
-    if (meshRef.current && geometry) {
-      if (meshRef.current?.geometry && meshRef.current.geometry.boundingBox) {
-        meshRef.current.geometry.computeBoundingBox()
-        meshRef.current.geometry.boundingBox.getSize(_scratchSizeRef.current)
-        if (camera instanceof PerspectiveCamera) {
-          fitToPerspectiveCameraFrustum(
-            camera,
-            _scratchSizeRef.current,
-            scaleRef.current,
-            meshRef.current,
-            scale,
-            true,
-            0.08,
-            CAMERA_OFFSET_DISTANCE_Z
-          )
-        }
+    const material: MeshPhysicalMaterial = animateMaterialRef.current
+    if (meshRef.current) {
+      meshRef.current.material = animateMaterialRef.current
+    }
+    return () => material.dispose()
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!geometry || !meshRef.current || !meshRef.current?.geometry) return
+
+    if (meshRef.current.geometry.boundingBox) {
+      meshRef.current.geometry.computeBoundingBox()
+      meshRef.current.geometry.boundingBox.getSize(_scratchSizeRef.current)
+
+      if (camera instanceof PerspectiveCamera) {
+        fitToPerspectiveCameraFrustum(
+          camera,
+          _scratchSizeRef.current,
+          scaleRef.current,
+          meshRef.current,
+          scale,
+          true,
+          0.08,
+          CAMERA_OFFSET_DISTANCE_Z
+        )
       }
     }
   }, [camera, geometry, scale])
@@ -140,13 +139,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
     if (typeof onMeshReady === 'function') onMeshReady(meshRef.current)
   }, [geometry, onMeshReady])
 
-  useLayoutEffect(() => {
-    const material: MeshPhysicalMaterial = animateMaterialRef.current
-    if (meshRef.current) meshRef.current.material = animateMaterialRef.current
-    return () => material.dispose()
-  }, [])
-
-  function updateRotationAnimation(
+  const updateRotationAnimation = useCallback((
     rotationMode: string,
     current: Euler,
     target: Euler,
@@ -155,7 +148,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
     speed: number,
     smoothTime: number,
     frameDelta: number,
-  ): void {
+  ): void => {
     if (!current) return
 
     if (rotationMode !== rotationModeRef.current) {
@@ -184,16 +177,16 @@ const ProjectMesh = (props: ProjectMeshProps) => {
     }
 
     if (eulerDistance(current, target) > EPSILON_3e3) easing.dampE(current, target, smoothTime, frameDelta)
-  }
+  }, [])
 
-  function updatePositionAnimation(
+  const updatePositionAnimation = useCallback((
     positionMode: string,
-    xOffset: number = 0,
-    yOffset: number = 0,
-    zOffset: number = 0,
+    xOffset: number,
+    yOffset: number,
+    zOffset: number,
     smoothTime: number,
     frameDelta: number,
-  ): void {
+  ): void => {
     if (!meshRef.current) return
 
     if (positionMode !== positionModeRef.current) positionModeRef.current = positionMode
@@ -218,7 +211,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
     if (meshRef.current.position.distanceTo(animatePositionRef.current) > EPSILON_3e3) {
       easing.damp3(meshRef.current.position, animatePositionRef.current, smoothTime, frameDelta)
     }
-  }
+  }, [])
 
   useFrame(({ camera: cam }, delta) => {
     if (!meshRef.current || !nodeName?.length) return
@@ -231,7 +224,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
     const selectedMaterialID: string = isFocused && focusedMaterialID?.length ? focusedMaterialID : defaultMaterialID
     const shouldMaterialPropertiesAnimate: boolean = materialIDs.length > 1
 
-    const rotationMode = getRotationMode(isFocused, autoRotationActive)
+    const rotationMode = _getRotationMode(isFocused, autoRotationActive)
     const targetRotation = rotationMode === ROTATION_CONTROL_MODE.IDLE ? defaultRotationRef.current : animateRotationRef.current
 
     if (cam instanceof PerspectiveCamera) {
@@ -252,7 +245,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
       0,
       0,
       FOCUS_MODE_Z_OFFSET,
-      1.15,
+      1.5,
       clampedDelta
     )
 
@@ -263,7 +256,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
       defaultRotationRef.current,
       deltaRotation,
       rotationSpeed,
-      (rotationMode === ROTATION_CONTROL_MODE.IDLE ? 1.5 : 1),
+      1.5,
       clampedDelta
     )
 
@@ -293,7 +286,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
     }
 
     if (shouldMaterialPropertiesAnimate && targetMaterialRef.current) {
-      easeMaterialProperties(animateMaterialRef.current, targetMaterialRef.current, 0.3, clampedDelta)
+      easeMaterialProperties(animateMaterialRef.current, targetMaterialRef.current, 0.35, clampedDelta)
       copyShaderDefiningProperties(targetMaterialRef.current, animateMaterialRef.current)
     }
   })

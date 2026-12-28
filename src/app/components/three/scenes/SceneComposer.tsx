@@ -136,7 +136,7 @@ const SceneComposer = () => {
         rows={3}
         columns={3}
         rowSpacing={0.989}
-        columnSpacing={1}
+        columnSpacing={0.99}
         scaleFactor={8.5}
       />
       <Carousel

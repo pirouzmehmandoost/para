@@ -1,10 +1,10 @@
 import { Euler, Group, InstancedMesh, Matrix4, Mesh, Object3D, PerspectiveCamera, Vector3 } from 'three'
 import type { Spring } from 'math/time'
 import type { Vec3 } from 'math'
-import { spring3 } from 'math/time'
 import type { Transform3 } from '../../types/transform3'
-import { EPSILON_10e4 } from '../constants/epsilon'
+import { spring3 } from 'math/time'
 import { validate3DTransform } from './validation'
+import { angleDelta, EPSILON_10e4 } from './numberUtils'
 
 const _scaleSprings = new WeakMap<Mesh | Group, Spring<Vec3>>()
 const _scaleTarget: Vec3 = [0, 0, 0]
@@ -12,6 +12,7 @@ const _setInstanceRotation_scratchContainer = new Object3D()
 
 function _setScaleSprings(target: Mesh | Group): Spring<Vec3> {
   let state = _scaleSprings.get(target)
+
   if (state === undefined) {
     state = spring3.create([target.scale.x, target.scale.y, target.scale.z])
     _scaleSprings.set(target, state)
@@ -19,10 +20,9 @@ function _setScaleSprings(target: Mesh | Group): Spring<Vec3> {
   return state
 }
 
-export const angleDelta = (a: number, b: number): number => Math.atan2(Math.sin(a - b), Math.cos(a - b))
-
 export const eulerDistance = (
-  current: Euler | Transform3, target: Euler | Transform3
+  current: Euler | Transform3,
+  target: Euler | Transform3
 ): number => (
   Math.abs(angleDelta(current.x, target.x)) +
   Math.abs(angleDelta(current.y, target.y)) +
@@ -49,18 +49,14 @@ export const fitToPerspectiveCameraFrustum = (
   const targetSize: number = Math.min(visibleHeight, visibleWidth)
   const scaleFactor: number = targetScale * targetSize / (maxBoundingBoxDimension > 0 ? maxBoundingBoxDimension : 1)
 
+  scaleVector.set(scaleFactor, scaleFactor, scaleFactor)
+
   if (isCallerReactEffect) {
-    scaleVector.set(scaleFactor, scaleFactor, scaleFactor)
     target.scale.set(scaleFactor, scaleFactor, scaleFactor)
     return
   }
 
-  scaleVector.set(scaleFactor, scaleFactor, scaleFactor)
-
-  // Older implementations imported easing from 'maath' to call easing.damp3().
-  // Current implementation imports spring3 and damp from 'math' to call spring3.damp()
   if (target.scale.distanceTo(scaleVector) > EPSILON_10e4) {
-    // easing.damp3(target.scale, scaleVector, 0.3, frameDelta)
     const state = _setScaleSprings(target)
     _scaleTarget[0] = scaleFactor
     _scaleTarget[1] = scaleFactor
@@ -73,7 +69,7 @@ export const fitToPerspectiveCameraFrustum = (
 // Note: a target of type Euler  will only have its .x, .y, .z values set.
 export function set3DTransform(
   value: unknown,
-  target: Transform3 | Vector3 | Euler | [number, number, number]
+  target: Vector3 | Euler | Transform3 | [number, number, number]
 ): void {
   if (!validate3DTransform(value)) return
 
@@ -105,7 +101,6 @@ export function set3DTransform(
   target.y = y
   target.z = z
 }
-
 
 export function setInstanceRotation(
   instancedMesh: InstancedMesh,

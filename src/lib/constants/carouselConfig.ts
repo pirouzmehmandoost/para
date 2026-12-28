@@ -9,8 +9,9 @@ interface CarouselConfig {
   DEFAULT_POSITION: Transform3 //| Vector3 | [x: number, y: number, z: number] 
   OFFSET_POSITION: Transform3 //| Vector3 | [x: number, y: number, z: number]
   CAMERA_FORWARD: Transform3 //| Euler | [x: number, y: number, z: number]
-  LOOKAT_NEAR: number
-  LOOKAT_FAR: number
+  AIM_LOCK_DISTANCE: number
+  AIM_START_DISTANCE: number
+  TRAVEL_SPEED: number
 }
 
 const carouselConfig: CarouselConfig = {
@@ -19,11 +20,12 @@ const carouselConfig: CarouselConfig = {
   SWIPE_DELAY_MS: 200,
   SWIPE_DELTA_DISTANCE: 0.2,
   SWIPE_DELTA_TIME_MS: 600,
-  OFFSET_POSITION: {x:0, y:0, z:180} satisfies Transform3,
+  OFFSET_POSITION: { x: 0, y: 0, z: 180 } satisfies Transform3,
   CAMERA_FORWARD: { x: 0, y: 0, z: -1 } satisfies Transform3,
-  DEFAULT_POSITION: {x:0, y:50, z:180} satisfies Transform3,
-  LOOKAT_NEAR:100,
-  LOOKAT_FAR: 400
+  DEFAULT_POSITION: { x: 0, y: 50, z: 180 } satisfies Transform3,
+  AIM_LOCK_DISTANCE: 100,
+  AIM_START_DISTANCE: 400,
+  TRAVEL_SPEED: 1,
 }
 
 export default carouselConfig

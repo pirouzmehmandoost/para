@@ -1,5 +1,5 @@
-import { DoubleSide, Vector2 } from 'three'
-import { EPSILON_1e7 } from './epsilon'
+import { FrontSide, Vector2 } from 'three'
+import { EPSILON_1e7 } from '@utils/numberUtils'
 import type { MaterialProperties } from '../../types/material'
 import { createPlaceholderTexture } from '@utils/textureUtils'
 
@@ -21,7 +21,7 @@ export const physicalMaterialConfig: MaterialProperties = {
   map: _defaultTextures.map,
   name: 'default_physical_material',
   roughnessMap: _defaultTextures.roughnessMap,
-  side: DoubleSide,
+  side: FrontSide,
   userData: { texturesInitialized: false }
 }
 
@@ -32,7 +32,7 @@ export const standardMaterialConfig: MaterialProperties = {
   name: 'default_standard_material',
   normalScale: new Vector2(1, -1),
   roughness: 1,
-  side: DoubleSide,
+  side: FrontSide,
   normalMap: _defaultTextures.normalMap,
   userData: { texturesInitialized: false }
 }

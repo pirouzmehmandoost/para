@@ -18,13 +18,18 @@ const _instanceMatrix = (): Matrix4 => _instance_matrix ??= new Matrix4()
 let _axis_: Vector3 | null = null
 const _axis = (): Vector3 => _axis_ ??= new Vector3(0, 1, 0)
 
-// _predicate returns true if the argument is an instance of MeshPhysicalMaterial.
 const _predicate = (
   material: MeshPhysicalMaterial | MeshStandardMaterial | null
-): material is MeshPhysicalMaterial =>
-  !!material && material instanceof MeshPhysicalMaterial
+): material is MeshPhysicalMaterial => {
+  return material instanceof MeshPhysicalMaterial
+}
 
-const _processGridDimension = (value: unknown): number => validateNumeric(value) ? Math.max(1, Math.ceil(value)) : 1
+const _processGridDimension = (value: unknown): number => {
+  if (validateNumeric(value)) {
+    return Math.max(1, Math.ceil(value))
+  }
+  return 1
+}
 
 interface TerrainGridProps {
   url: string
@@ -38,6 +43,7 @@ interface TerrainGridProps {
   rowSpacing?: number
   columnSpacing?: number
 }
+
 const TerrainGrid = ({
   url,
   nodeName,
@@ -68,27 +74,29 @@ const TerrainGrid = ({
   if (!validateString(url)) {
     throw new Error(`TerrainGrid: "url" must be a non-empty string. Received ${JSON.stringify(url)}`)
   }
+  const { nodes } = useGLTF(url)
+
   if (!validateString(nodeName)) {
     throw new Error(`TerrainGrid: "nodeName" must be a non-empty string. Received ${JSON.stringify(nodeName)}`)
   }
-
-  const { nodes } = useGLTF(url)
   const node = nodes[nodeName]
+
   const geometry: BufferGeometry | null = node instanceof Mesh ? node.geometry : null
   if (!geometry) {
     console.error(`TerrainGrid: node "${nodeName}" is ${node ? `a ${node.type}, not a Mesh` : 'missing'}. Nodes: ${Object.keys(nodes).join(', ')}`)
   }
 
   const gridScale = useMemo((): number => validateNumeric(scaleFactor) ? scaleFactor : 1, [scaleFactor])
+  const gridSpacingX = useMemo(() => validateNumeric(columnSpacing) ? columnSpacing : 1, [columnSpacing])
+  const gridSpacingZ = useMemo(() => validateNumeric(rowSpacing) ? rowSpacing : 1, [rowSpacing])
   const gridRows = useMemo((): number => _processGridDimension(rows), [rows])
   const gridColumns = useMemo((): number => _processGridDimension(columns), [columns])
   const totalInstances = useMemo((): number => gridRows * gridColumns, [gridRows, gridColumns])
-  const gridSpacingX = useMemo(() => validateNumeric(columnSpacing) ? columnSpacing : 1, [columnSpacing])
-  const gridSpacingZ = useMemo(() => validateNumeric(rowSpacing) ? rowSpacing : 1, [rowSpacing])
 
   // material disposal effect
   useLayoutEffect(() => {
     if (!materialRef.current) return
+
     const material = materialRef.current
     return () => material?.dispose()
   }, [])
@@ -98,8 +106,9 @@ const TerrainGrid = ({
   // group position and rotation 
   useLayoutEffect(() => {
     if (!geometry || !groupRef.current) return
-    set3DTransform(position, positionRef.current)
-    set3DTransform(rotation, rotationRef.current)
+
+    set3DTransform(position ? position : [0, 0, 0], positionRef.current)
+    set3DTransform(rotation ? rotation : [0, 0, 0], rotationRef.current)
     groupRef.current.position.set(positionRef.current.x, positionRef.current.y, positionRef.current.z)
     groupRef.current.rotation.set(rotationRef.current.x, rotationRef.current.y, rotationRef.current.z)
   }, [geometry, position, rotation])
@@ -108,10 +117,13 @@ const TerrainGrid = ({
   useLayoutEffect(() => {
     if (!geometry || !instancedMeshRef.current || !instancedMeshRef.current?.geometry) return
     let instanceID: number = 0
-    instancedMeshRef.current.geometry.computeBoundingBox()
 
-    const box: Box3 | null = instancedMeshRef.current.geometry.boundingBox
-    if (box instanceof Box3) box.getSize(instancedMeshBBSizeRef.current)
+    if (!instancedMeshRef.current.geometry?.boundingBox) {
+      instancedMeshRef.current.geometry.computeBoundingBox()
+    }
+    if (instancedMeshRef.current.geometry.boundingBox instanceof Box3) {
+      instancedMeshRef.current.geometry.boundingBox.getSize(instancedMeshBBSizeRef.current)
+    }
 
     const instanceSizeX: number = instancedMeshBBSizeRef.current.x
     const instanceSizeZ: number = instancedMeshBBSizeRef.current.z
@@ -131,6 +143,7 @@ const TerrainGrid = ({
         instanceID++
       }
     }
+    instancedMeshRef.current.computeBoundingSphere()
     instancedMeshRef.current.instanceMatrix.needsUpdate = true
 
     const spanX: number = instanceSizeX * ((gridColumns - 1) * gridSpacingX + 1)
@@ -147,7 +160,7 @@ const TerrainGrid = ({
   }, [geometry, nodeName, gridRows, gridColumns, gridSpacingX, gridSpacingZ, rotation])
 
   useFrame(({ camera: cam }, delta) => {
-    if (!geometry || !groupRef.current) return
+    if (!geometry || !groupRef.current || !instancedMeshRef.current) return
     const clampedDelta: number = Math.min(delta, 0.08)
 
     if (cam instanceof PerspectiveCamera) {
@@ -159,21 +172,19 @@ const TerrainGrid = ({
         gridScale,
         false,
         clampedDelta,
-        CAMERA_OFFSET_Z,
+        CAMERA_OFFSET_Z, //cam.position.z - groupRef.current.position.z, 
         0.3,
       )
     }
-    // One-shot copies the store material into materialRef.current on the first frame after textures initialize.
-    // texturesInitialized signals whether loaded texture maps have been assigned to store materials.
-    // store materials don't change once texturesInitialized is set.
-    // isMaterialResolvedRef ends the one-shot after that frame whether or not a material was found.
-    // queryStore(materialStoreID, _predicate) returns true if a materialID is both valid and associated with a MeshPhysicalMaterial.
+    // the one-shot below copies a store material into materialRef.current on the first frame after textures initialize.
+    // texture initialization = textures maps are loaded from urls, loaded texture maps are assigned to store materials.
+    // texturesInitialized is set to true once all loaded texture maps are assigned to store materials, after which store materials never change.
+    // isMaterialResolvedRef ends the one-shot after that frame, whether or not a material was found.
+    // queryStore() accepts a string ID and a predicate function.
+    // It checks whether the store retains a record for the provided material ID. 
+    // If a record exists, then it passes that record's material to the predicate and returns _predicate(material).
 
-    // queryStore two tasks: validating materialID and running a predicate function.
-    //  1- It checks whether the store retains a record for the provided materialID.
-    //  2- If it does then it passes the record's material to _predicate.
-    // _predicate(material) only returns true when passed MeshPhysicalMaterial.
-    if (!instancedMeshRef.current || !materialRef.current || !materialStoreID?.length) return
+    if (!materialRef.current || !materialStoreID?.length) return
     if (isMaterialResolvedRef.current === true) return
     if (!useMaterial.getState().texturesInitialized?.length) return
     if (!useMaterial.getState().queryStore(materialStoreID, _predicate)) {
