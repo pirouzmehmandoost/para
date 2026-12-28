@@ -118,7 +118,7 @@ const TerrainGrid = ({
     if (!geometry || !instancedMeshRef.current || !instancedMeshRef.current?.geometry) return
     let instanceID: number = 0
 
-    if (!instancedMeshRef.current.geometry?.boundingBox) {
+    if (!instancedMeshRef.current.geometry.boundingBox) {
       instancedMeshRef.current.geometry.computeBoundingBox()
     }
     if (instancedMeshRef.current.geometry.boundingBox instanceof Box3) {
