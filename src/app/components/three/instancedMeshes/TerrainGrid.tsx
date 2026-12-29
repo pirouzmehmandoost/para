@@ -1,26 +1,24 @@
 'use client'
 
-import { memo, useLayoutEffect, useMemo, useRef } from 'react'
-import { Box3, BufferGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, Vector3 } from 'three'
+import { memo, useLayoutEffect, useRef } from 'react'
+import { Box3, BufferGeometry, Euler, Group, InstancedMesh, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, Object3D, PerspectiveCamera, Vector3 } from 'three'
 import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import type { Transform3 } from '../../../../types/transform3'
 import { validateNumeric, validateString } from '@utils/validation'
-import { fitToPerspectiveCameraFrustum, set3DTransform, setInstanceRotation } from '@utils/animationUtils'
+import { fitToPerspectiveCameraFrustum, set3DTransform } from '@utils/animationUtils'
 import useMaterial from '@stores/materialStore'
 import { physicalMaterialConfig } from '@constants/materialConfigs'
 import carouselConfig from '@constants/carouselConfig'
 
 const { OFFSET_POSITION: { z: CAMERA_OFFSET_Z } } = carouselConfig
 
-let _instance_matrix: Matrix4 | null = null
-const _instanceMatrix = (): Matrix4 => _instance_matrix ??= new Matrix4()
-let _axis_: Vector3 | null = null
-const _axis = (): Vector3 => _axis_ ??= new Vector3(0, 1, 0)
+// let _instance_matrix: Matrix4 | null = null
+// const _instanceMatrix = (): Matrix4 => _instance_matrix ??= new Matrix4()
+// let _axis_: Vector3 | null = null
+// const _axis = (): Vector3 => _axis_ ??= new Vector3(0, 1, 0)
 
-const _predicate = (
-  material: MeshPhysicalMaterial | MeshStandardMaterial | null
-): material is MeshPhysicalMaterial => {
+const _predicate = (material: MeshPhysicalMaterial | MeshStandardMaterial | null): material is MeshPhysicalMaterial => {
   return material instanceof MeshPhysicalMaterial
 }
 
@@ -56,21 +54,6 @@ const TerrainGrid = ({
   rowSpacing = undefined,
   columnSpacing = undefined,
 }: TerrainGridProps) => {
-  const instancedMeshBBSizeRef = useRef<Vector3>(new Vector3())
-  const gridSizeRef = useRef<Vector3>(new Vector3())
-  const targetGroupScaleRef = useRef<Vector3>(new Vector3(1, 1, 1))
-  const instanceTransformsRef = useRef<Object3D>(new Object3D())
-  const groupRef = useRef<Group>(null)
-  const instancedMeshRef = useRef<InstancedMesh>(null)
-  const materialRef = useRef<MeshPhysicalMaterial | null>(null)
-  materialRef.current ??= new MeshPhysicalMaterial({ ...physicalMaterialConfig })
-  const isMaterialResolvedRef = useRef<boolean>(false)
-
-  const rotationRef = useRef<Euler>(new Euler())
-  const positionRef = useRef<Vector3>(new Vector3())
-
-  const materialStoreID = useMemo((): string => validateString(materialID) ? String(materialID) : '', [materialID])
-
   if (!validateString(url)) {
     throw new Error(`TerrainGrid: "url" must be a non-empty string. Received ${JSON.stringify(url)}`)
   }
@@ -86,24 +69,35 @@ const TerrainGrid = ({
     console.error(`TerrainGrid: node "${nodeName}" is ${node ? `a ${node.type}, not a Mesh` : 'missing'}. Nodes: ${Object.keys(nodes).join(', ')}`)
   }
 
-  const gridScale = useMemo((): number => validateNumeric(scaleFactor) ? scaleFactor : 1, [scaleFactor])
-  const gridSpacingX = useMemo(() => validateNumeric(columnSpacing) ? columnSpacing : 1, [columnSpacing])
-  const gridSpacingZ = useMemo(() => validateNumeric(rowSpacing) ? rowSpacing : 1, [rowSpacing])
-  const gridRows = useMemo((): number => _processGridDimension(rows), [rows])
-  const gridColumns = useMemo((): number => _processGridDimension(columns), [columns])
-  const totalInstances = useMemo((): number => gridRows * gridColumns, [gridRows, gridColumns])
+  const instancedMeshBBSizeRef = useRef<Vector3>(new Vector3())
+  const gridSizeRef = useRef<Vector3>(new Vector3())
+  const targetGroupScaleRef = useRef<Vector3>(new Vector3(1, 1, 1))
+  const instanceTransformsRef = useRef<Object3D>(new Object3D())
+  const groupRef = useRef<Group>(null)
+  const instancedMeshRef = useRef<InstancedMesh>(null)
+  const positionRef = useRef<Vector3>(new Vector3())
+  const rotationRef = useRef<Euler>(new Euler())
+  const isMaterialResolvedRef = useRef<boolean>(false)
+  const materialRef = useRef<MeshPhysicalMaterial | null>(null)
+  materialRef.current ??= new MeshPhysicalMaterial({ ...physicalMaterialConfig })
+
+  const materialStoreID: string = validateString(materialID) ? materialID : ''
+  const gridScale: number = validateNumeric(scaleFactor) ? scaleFactor : 1
+  const gridSpacingX: number = validateNumeric(columnSpacing) ? columnSpacing : 1
+  const gridSpacingZ: number = validateNumeric(rowSpacing) ? rowSpacing : 1
+  const gridRows: number = _processGridDimension(rows)
+  const gridColumns: number = _processGridDimension(columns)
+  const totalInstances: number = gridRows * gridColumns
 
   // material disposal effect
   useLayoutEffect(() => {
-    if (!materialRef.current) return
-
     const material = materialRef.current
     return () => material?.dispose()
   }, [])
 
   useLayoutEffect(() => { isMaterialResolvedRef.current = false }, [materialStoreID])
 
-  // group position and rotation 
+  // group position and rotation.
   useLayoutEffect(() => {
     if (!geometry || !groupRef.current) return
 
@@ -113,9 +107,10 @@ const TerrainGrid = ({
     groupRef.current.rotation.set(rotationRef.current.x, rotationRef.current.y, rotationRef.current.z)
   }, [geometry, position, rotation])
 
-  // InstancedMesh grid composition
+  // InstancedMesh grid composition: position a grid of instances on the XZ coordinate plane centered at 0,0,0 (local position)
   useLayoutEffect(() => {
-    if (!geometry || !instancedMeshRef.current || !instancedMeshRef.current?.geometry) return
+    if (!instancedMeshRef.current) return
+
     let instanceID: number = 0
 
     if (!instancedMeshRef.current.geometry.boundingBox) {
@@ -139,7 +134,7 @@ const TerrainGrid = ({
         )
         instanceTransformsRef.current.updateMatrix()
         instancedMeshRef.current.setMatrixAt(instanceID, instanceTransformsRef.current.matrix)
-        setInstanceRotation(instancedMeshRef.current, instanceID, _instanceMatrix(), _axis(), 0)
+        // setInstanceRotation(instancedMeshRef.current, instanceID, _instanceMatrix(), _axis(), 0)
         instanceID++
       }
     }
@@ -157,7 +152,10 @@ const TerrainGrid = ({
       (spanY * cosX) + (spanZ * sinX),
       (spanY * sinX) + (spanZ * cosX),
     )
-  }, [geometry, nodeName, gridRows, gridColumns, gridSpacingX, gridSpacingZ, rotation])
+    // geometry is args[0] of <instancedMesh>. When its reference changes, R3F constructs a new InstancedMesh,
+    // and the InstancedMesh constructor sets every instance matrix to the identity matrix.
+    // This effect must then run again to write each instance's grid position and recompute gridSizeRef.
+  }, [geometry, gridRows, gridColumns, gridSpacingX, gridSpacingZ, rotation])
 
   useFrame(({ camera: cam }, delta) => {
     if (!geometry || !groupRef.current || !instancedMeshRef.current) return
@@ -178,25 +176,18 @@ const TerrainGrid = ({
     }
     // the one-shot below copies a store material into materialRef.current on the first frame after textures initialize.
     // texture initialization = textures maps are loaded from urls, loaded texture maps are assigned to store materials.
-    // texturesInitialized is set to true once all loaded texture maps are assigned to store materials, after which store materials never change.
+    // texturesInitialized is set to a non-empty string once all textures initialize, after which store materials never change.
     // isMaterialResolvedRef ends the one-shot after that frame, whether or not a material was found.
-    // queryStore() accepts a string ID and a predicate function.
-    // It checks whether the store retains a record for the provided material ID. 
-    // If a record exists, then it passes that record's material to the predicate and returns _predicate(material).
-
-    if (!materialRef.current || !materialStoreID?.length) return
-    if (isMaterialResolvedRef.current === true) return
-    if (!useMaterial.getState().texturesInitialized?.length) return
-    if (!useMaterial.getState().queryStore(materialStoreID, _predicate)) {
-      isMaterialResolvedRef.current = true
-      return
-    }
+    if (!materialRef.current || !materialStoreID.length) return
+    if (isMaterialResolvedRef.current) return
+    if (!useMaterial.getState().texturesInitialized.length) return
 
     const selectedMaterial: MeshPhysicalMaterial | MeshStandardMaterial | null = useMaterial.getState().getMaterial(materialStoreID)
-    if (!_predicate(selectedMaterial)) return
 
-    materialRef.current.copy(selectedMaterial)
-    materialRef.current.needsUpdate = true
+    if (_predicate(selectedMaterial)) {
+      materialRef.current.copy(selectedMaterial)
+      materialRef.current.needsUpdate = true
+    }
     isMaterialResolvedRef.current = true
   })
 
