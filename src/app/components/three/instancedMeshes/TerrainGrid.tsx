@@ -6,7 +6,8 @@ import { useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import type { Transform3 } from '../../../../types/transform3'
 import { validateNumeric, validateString } from '@utils/validation'
-import { fitToPerspectiveCameraFrustum, set3DTransform } from '@utils/animationUtils'
+import { set3DTransform } from '@utils/animationUtils'
+import { fitToPerspectiveCameraFrustum } from '@utils/scaleUtils'
 import useMaterial from '@stores/materialStore'
 import { physicalMaterialConfig } from '@constants/materialConfigs'
 import carouselConfig from '@constants/carouselConfig'
@@ -52,34 +53,32 @@ const TerrainGrid = ({
   if (!validateString(url)) {
     throw new Error(`TerrainGrid: "url" must be a non-empty string. Received ${JSON.stringify(url)}`)
   }
-  const { nodes } = useGLTF(url)
-
   if (!validateString(nodeName)) {
     throw new Error(`TerrainGrid: "nodeName" must be a non-empty string. Received ${JSON.stringify(nodeName)}`)
   }
-  const node = nodes[nodeName]
 
+  const { nodes } = useGLTF(url)
+  const node = nodes[nodeName]
   const geometry: BufferGeometry | null = node instanceof Mesh ? node.geometry : null
+
   if (!geometry) {
-    console.error(`TerrainGrid: node "${nodeName}" is ${node ? `a ${node.type}, not a Mesh` : 'missing'}. Nodes: ${Object.keys(nodes).join(', ')}`)
+    throw new Error(`TerrainGrid: node "${nodeName}" is ${node ? `a ${node.type}, not a Mesh` : 'missing'}. Nodes: ${Object.keys(nodes).join(', ')}`)
   }
+
+  const groupRef = useRef<Group>(null)
+  const instancedMeshRef = useRef<InstancedMesh>(null)
+  const isMaterialResolvedRef = useRef<boolean>(false)
 
   const gridBoxRef = useRef<Box3 | null>(null)
   gridBoxRef.current ??= new Box3()
   const gridRotationRef = useRef<Matrix4 | null>(null)
   gridRotationRef.current ??= new Matrix4()
-
   const instancedMeshBBSizeRef = useRef<Vector3 | null>(null)
   instancedMeshBBSizeRef.current ??= new Vector3()
   const gridSizeRef = useRef<Vector3 | null>(null)
   gridSizeRef.current ??= new Vector3()
-  const targetGroupScaleRef = useRef<Vector3 | null>(null)
-  targetGroupScaleRef.current ??= new Vector3(1, 1, 1)
   const instanceTransformsRef = useRef<Object3D | null>(null)
   instanceTransformsRef.current ??= new Object3D()
-  const groupRef = useRef<Group>(null)
-  const instancedMeshRef = useRef<InstancedMesh>(null)
-  const isMaterialResolvedRef = useRef<boolean>(false)
   const materialRef = useRef<MeshPhysicalMaterial | null>(null)
   materialRef.current ??= new MeshPhysicalMaterial({ ...physicalMaterialConfig })
 
@@ -157,7 +156,7 @@ const TerrainGrid = ({
   }, [geometry, gridRows, gridColumns, gridSpacingX, gridSpacingZ, rotation])
 
   useFrame(({ camera: cam }, delta) => {
-    if (!groupRef.current || !gridSizeRef.current || !targetGroupScaleRef.current) return
+    if (!groupRef.current || !gridSizeRef.current) return
 
     const clampedDelta: number = Math.min(delta, 0.08)
 
@@ -165,10 +164,9 @@ const TerrainGrid = ({
       fitToPerspectiveCameraFrustum(
         cam,
         gridSizeRef.current,
-        targetGroupScaleRef.current,
         groupRef.current,
         gridScale,
-        false,
+        true,
         clampedDelta,
         CAMERA_OFFSET_Z,
         0.3,
