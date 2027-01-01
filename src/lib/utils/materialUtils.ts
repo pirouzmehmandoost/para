@@ -1,16 +1,16 @@
 import { MeshPhysicalMaterial, MeshStandardMaterial } from 'three'
-import { easing } from 'maath'
-import { EPSILON_10e4, EPSILON_1e7, wrapNumber } from './numberUtils'
 import { validateTextureMapType, validateStandardTextureMapType } from './validation'
 import type { TextureKey, StandardMaterialKey } from '../../types/textureKeys'
+import { EPSILON_10e4, EPSILON_1e7, wrapNumber } from './numberUtils'
+import { easing } from 'maath'
 
 // Copies a texture map from one Material into another and sets to.needsUpdate = true
 // to[slot] and from[slot] must be non-null and point to different instances of Texture or DataTexture.
-function _copyMaterialTexture(
+const _copyMaterialTexture = (
   from: MeshPhysicalMaterial | MeshStandardMaterial,
   to: MeshPhysicalMaterial | MeshStandardMaterial, // the material to update
   slot: string
-): void {
+): void => {
   if (!validateTextureMapType(slot) || !to || !from) return
   if (to instanceof MeshPhysicalMaterial && from instanceof MeshPhysicalMaterial) {
     const key1 = slot satisfies TextureKey
@@ -31,11 +31,11 @@ function _copyMaterialTexture(
 }
 
 // Note that these map slots are never null for any material owned by materialStore. See `src/app/stores/materialStore.ts`
-function _copyTextureMaps(
+const _copyMaterialTextures = (
   from: MeshPhysicalMaterial | MeshStandardMaterial,
   to: MeshPhysicalMaterial | MeshStandardMaterial, // the material to update
   transmissive: boolean = false
-): void {
+): void => {
   if (!to || !from) return
   _copyMaterialTexture(from, to, 'bumpMap')
   _copyMaterialTexture(from, to, 'clearcoatMap')
@@ -52,11 +52,11 @@ function _copyTextureMaps(
 // It does not set properties with values that are continuous and can be eased over time.
 // transparent must be true in order to set to.transparent = true.
 // Note that this function does not flip to.transparent to false.
-export function copyShaderDefiningProperties(
+export const copyShaderDefiningProperties = (
   from: MeshPhysicalMaterial | MeshStandardMaterial,
   to: MeshPhysicalMaterial | MeshStandardMaterial, // the material to update
   transparent: boolean = false,
-): void {
+): void => {
   if (!from || !to) return
   if (from.side !== to.side) {
     to.side = from.side
@@ -66,16 +66,16 @@ export function copyShaderDefiningProperties(
     to.transparent = true
     to.needsUpdate = true
   }
-  _copyTextureMaps(from, to, transparent)
+  _copyMaterialTextures(from, to, transparent)
 }
 
-// easeMaterialProperties eases continuous material property values.
-export function easeMaterialProperties(
+// easeMaterialProperties damps continuous material property values.
+export const easeMaterialProperties = (
   from: MeshPhysicalMaterial | MeshStandardMaterial, // the material to update
   to: MeshPhysicalMaterial | MeshStandardMaterial,  // the material with goal property values
   speed: number,
   frameDelta: number,
-): void {
+): void => {
   if (!to || !from) return
   if (Math.abs(from.bumpScale - to.bumpScale) > EPSILON_10e4) easing.damp(from, 'bumpScale', to.bumpScale, speed, frameDelta)
   if (!from.color.equals(to.color)) easing.dampC(from.color, to.color, speed, frameDelta)
