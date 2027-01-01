@@ -13,8 +13,8 @@ const myFont = localFont({
 })
 
 export const metadata = {
-  title: '℘讠 ⍨',
-  description: 'A showcase of custom Three.js and React Three Fiber utilities by Pirouz Mehmandoost',
+  title: 'PARA',
+  description: 'A showcase of custom React Three Fiber components by Pirouz Mehmandoost',
 }
 
 const fetchProjectData = async (): Promise<Project[]> => {
@@ -60,19 +60,4 @@ export default async function RootLayout({ children, modal }: RootLayoutProps): 
       </body>
     </html>
   )
-};
-
-//   return (
-//     <html lang='en'>
-//       <body className={`${myFont.className} bg-cover bg-neutral-300`}>
-//         <GlobalKeyboardShortcuts />
-//         <MainMenu />
-//         {modal}
-//         {children}
-//         <div className='fixed inset-0 flex grow flex-col w-full h-full -z-10'>
-//           <RootCanvas projects={projects} />
-//         </div>
-//       </body>
-//     </html>
-//   )
-// };
+}
