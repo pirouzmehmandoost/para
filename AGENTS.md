@@ -31,24 +31,32 @@ Before the final response, run one reporting pass. If candidates remain, from th
 
 <!-- END:nextjs-agent-feedback -->
 
-- Explanations use concrete code, measured numbers and correct terms. 
-- In reviews, state each finding's trigger exactly (which prop, which value or change, which line) and never compress language into shorthand.
+## Code Reviews
+  - Read the whole file, top to bottom, in the same turn before making any claim about it or suggesting an edit. Files change between messages, so earlier reads are stale.
+  - Explanations use concrete code, measured numbers and correct terms. State each finding's trigger exactly (which prop, which value or change, which line) and never compress language into shorthand.
+  - Work out an answer first, then review it before responding. Grill each claim: is it sound, and what verified it? Is every sentence intelligible read literally? If not, rework it until it is. Never send a reply whose points hinge on a sentence that can't be understood.
+  - When suggesting an edit, quote the first and last line of the code to replace and say what to keep. Try the full set of steps on a copy before sending them.
+  - Only explain a mistake with facts that can be checked: a line, a source file, a test result. If the cause is unknown, say so or leave it out.
 
 ## Coding Conventions
 
-- Prefer TypeScript (`.tsx`, `.ts`) for new components and utilities.
-- React Three Fiber components are located in `src/app/components/three/`.
-- Reusable React components are located in `src/app/components/ui/`.
-- Zustand stores are located in `src/app/stores`.
-- Utility functions are located in `src/lib/utils`.
-- Reusable constants are located in `src/lib/constants`.
-- TargetRegistry is located in `src/lib/targetRegistry`.
-- Reusable TypeScript types and interfaces are located in `src/types`.
+  - Prefer TypeScript (`.tsx`, `.ts`) for new components and utilities.
 
 ### Three.js and React Three Fiber Conventions (@react-three/fiber, @react-three/drei)
 
-- `useFrame` runs a callback on each animation frame in R3F components. Keep ontinuous animation updates out of React state. Do not drive animation by calling React state setters on every frame in `useFrame` or on every pointer movement in `onPointerMove`; mutate the relevant objects through refs instead. React state updates go through React's scheduler and can trigger component renders, although React can skip an update when the state is unchanged.
+  - `useFrame` runs a callback on each animation frame in R3F components. Keep continuous animation updates out of React state. Do not drive animation by calling React state setters on every frame in `useFrame` or on every pointer movement in `onPointerMove`; mutate the relevant objects through refs instead. React state updates go through React's scheduler and can trigger component renders, although React can skip an update when the state is unchanged.
 
-- Reuse objects across frames instead of allocating new objects on every `useFrame` call. This includes allocations made by functions called from `useFrame`. Allocate reusable objects outside the callback where possible. Necessary allocations inside the callback must be limited to one-time initialization or infrequent resource changes, with a comment explaining the condition that prevents allocation on every frame.
+  - Reuse objects across frames instead of allocating new objects on every `useFrame` call. This includes allocations made by functions called from `useFrame`. Allocate reusable objects outside the callback where possible. Necessary allocations inside the callback must be limited to one-time initialization or infrequent resource changes, with a comment explaining the condition that prevents allocation on every frame.
 
-- Avoid React subscriptions to rapidly changing animation values in Zustand. Read those values directly inside `useFrame`, for example: `useFrame(() => (ref.current.position.x = api.getState().x))`. Calling `getState()` reads the current state without subscribing. It does not prevent other subscribed components from receiving store updates.
+  - Avoid React subscriptions to rapidly changing animation values in Zustand. Read those values directly inside `useFrame`, for example: `useFrame(() => (ref.current.position.x = api.getState().x))`. Calling `getState()` reads the current state without subscribing. It does not prevent other subscribed components from receiving store updates.
+
+## Application Architecture
+
+  - React Three Fiber components are located in `src/app/components/three/`.
+  - Reusable React components are located in `src/app/components/ui/`.
+  - Zustand stores are located in `src/app/stores`.
+  - Utility functions are located in `src/lib/utils`.
+  - Global constants are located in `src/lib/constants`.
+  - Reusable TypeScript types and interfaces are located in `src/types`.
+  - Backend code is located in `src/db`.
+  - TargetRegistry is located in `src/lib/targetRegistry`. Its doc file `src/lib/targetRegistry/TargetRegistry.md` is outdated.
