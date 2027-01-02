@@ -1,29 +1,21 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Euler, Object3D, Quaternion, Vector3 } from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { easing as oldEasing } from 'maath'
-import carouselConfigs from '@configs/carouselConfigs'
-import useSelection from '@stores/selectionStore'
-import useTargetRegistry from '@stores/targetRegistryStore'
-import { getAABBCenterFast } from '@utils/positionUtils'
-import { setTransformData } from '@utils/validation'
-import type { Transform3 } from '../../../../types/Transform3'
-import type { RegistryEntry } from '@/lib/targetRegistry/TargetRegistry'
 import { quat, vec3, remapClamp } from 'math'
 import type { Vec3, Quat } from 'math'
 import { easing } from 'math/time'
-
-const lookAtQuaternion: Quat = quat.create()
-const currentQuaternion: Quat = quat.create()
-const cameraForward: Vec3 = [0, 0, -1]
-const restDirection: Vec3 = [0, 0, 0]
-const aimDirection: Vec3 = [0, 0, 0]
-const restQuat: Quat = quat.create()
-const aimQuat: Quat = quat.create()
-const inner = 100
-const outer = 400
+import type { Transform3 } from '../../../../types/transform3'
+import type { RegistryEntry } from '@targetRegistry'
+import { EPSILON_10e2, EPSILON_10e3, wrapNumber } from '@utils/numberUtils'
+import { getAABBCenterFast } from '@utils/positionUtils'
+import { set3DTransform } from '@utils/animationUtils'
+import { validate3DTransform, validateNumeric } from '@utils/validation'
+import useSelection from '@stores/selectionStore'
+import useTargetRegistry from '@stores/targetRegistryStore'
+import carouselConfig from '@constants/carouselConfig'
 
 const {
   MANUAL_DWELL_SECONDS,
@@ -32,10 +24,24 @@ const {
   SWIPE_DELTA_TIME_MS,
   DEFAULT_POSITION,
   OFFSET_POSITION,
-  LOOKAT_POSITION
-} = carouselConfigs
+  CAMERA_FORWARD,
+  AIM_LOCK_DISTANCE,
+  AIM_START_DISTANCE,
+  TRAVEL_SPEED,
+} = carouselConfig
 
-const positiveOr = (value: number, fallback: number): number => (value > 0 ? value : fallback)
+
+const lookAtQuaternion: Quat = quat.create()
+const currentQuaternion: Quat = quat.create()
+const cameraForward: Vec3 = [CAMERA_FORWARD.x, CAMERA_FORWARD.y, CAMERA_FORWARD.z]
+const restVector: Vec3 = [0, 0, 0]
+const aimVector: Vec3 = [0, 0, 0]
+const restQuat: Quat = quat.create() // orientation when rest (while not pivoting to look at a target),  
+const aimQuat: Quat = quat.create() // orientation when locked on target (while looking straight at a target)
+
+const _processNumeric = (value: unknown, fallback: number): number => {
+  return validateNumeric(value) && value > 0 ? value : fallback
+}
 
 interface PointerData {
   x: number
@@ -44,31 +50,37 @@ interface PointerData {
 }
 
 interface CarouselTestProps {
-  defaultPosition?: [x: number, y: number, z: number] | Transform3 | Vector3
-  lookAtPosition?: [x: number, y: number, z: number] | Transform3 | Euler
-  offsetPosition?: [x: number, y: number, z: number] | Transform3 | Vector3
+  defaultPosition?: Vector3 | Transform3 | [x: number, y: number, z: number]
+  forwardVector?: Euler | Transform3 | [x: number, y: number, z: number]
+  offsetPosition?: Vector3 | Transform3 | [x: number, y: number, z: number]
   onSwipe?: (e: PointerEvent) => void
   autoDwellTime?: number
   manualDwellTime?: number
   swipeDistanceThreshold?: number
   swipeTimeThreshold?: number
+  aimLockDistance?: number // The minimum distance from a target where the camera completes its turn toward the target.
+  aimStartDistance?: number // The maximum distance from a target where the target begins exerting rotational pull on the camera.
+  travelSpeed?: number
 }
 const Carousel = ({
-  defaultPosition = undefined,
-  lookAtPosition = undefined,
-  offsetPosition = undefined,
+  defaultPosition,
+  forwardVector,
+  offsetPosition,
+  aimLockDistance,
+  aimStartDistance,
   onSwipe = undefined,
+  travelSpeed = TRAVEL_SPEED,
   autoDwellTime = AUTO_DWELL_SECONDS,
   manualDwellTime = MANUAL_DWELL_SECONDS,
   swipeDistanceThreshold = SWIPE_DELTA_DISTANCE,
-  swipeTimeThreshold = SWIPE_DELTA_TIME_MS,
+  swipeTimeThreshold = SWIPE_DELTA_TIME_MS
 }: CarouselTestProps) => {
   const _scratchCenterRef = useRef<Vector3>(new Vector3())
   const _scratchLookAtRef = useRef<Vector3>(new Vector3())
   const _scratchPositionRef = useRef<Vector3>(new Vector3())
   const defaultPositionRef = useRef<Vector3>(new Vector3())
   const offsetPositionRef = useRef<Vector3>(new Vector3())
-  const lookAtPositionRef = useRef<Vector3>(new Vector3())
+  const cameraForwardRef = useRef<Vector3>(new Vector3())
 
   const lastSampleTargetRef = useRef<Object3D | null>(null)
   const lastSamplePositionRef = useRef<Vector3>(new Vector3())
@@ -78,7 +90,7 @@ const Carousel = ({
   const domElement = useThree((state) => state.gl.domElement)
   const get = useThree((state) => state.get)
 
-  const isCameraOrientationSet = useRef<boolean>(false)
+  const isCameraForwardSetRef = useRef<boolean>(false)
 
   const autoDwellTimeRef = useRef<number>(AUTO_DWELL_SECONDS)
   const manualDwellTimeRef = useRef<number>(MANUAL_DWELL_SECONDS)
@@ -90,33 +102,50 @@ const Carousel = ({
 
   const dwellRemainingRef = useRef<number>(0)
   const phaseRef = useRef<number>(0)
-
   const targetIndexRef = useRef<number>(0)
 
+  // valid travelSpeed values are wrapped to ensure a nonzero value <= 2
+  const smoothTime = useMemo((): number => {
+    return validateNumeric(travelSpeed) ? wrapNumber(travelSpeed, EPSILON_10e3, 2) : TRAVEL_SPEED
+  }, [travelSpeed])
+
+  // values < 0 are ignored in favor of AIM_LOCK_DISTANCE
+  const aimLockDist = useMemo((): number => {
+    return _processNumeric(aimLockDistance, AIM_LOCK_DISTANCE)
+  }, [aimLockDistance])
+
+  // values <= aimLockDist are ignored in favor of AIM_START_DISTANCE
+  const aimStartDist = useMemo((): number => {
+    return validateNumeric(aimStartDistance) && aimStartDistance > aimLockDist ? aimStartDistance : AIM_START_DISTANCE
+  }, [aimStartDistance, aimLockDist])
+
+  //camera dwell and swipe configuration setting effect
   useLayoutEffect(() => {
-    swipeDistanceThresholdRef.current = positiveOr(swipeDistanceThreshold, swipeDistanceThresholdRef.current)
-    swipeDeltaTimeRef.current = positiveOr(swipeTimeThreshold, swipeDeltaTimeRef.current)
-    manualDwellTimeRef.current = positiveOr(manualDwellTime, manualDwellTimeRef.current)
-    autoDwellTimeRef.current = positiveOr(autoDwellTime, autoDwellTimeRef.current)
+    swipeDistanceThresholdRef.current = _processNumeric(swipeDistanceThreshold, SWIPE_DELTA_DISTANCE)
+    swipeDeltaTimeRef.current = _processNumeric(swipeTimeThreshold, SWIPE_DELTA_TIME_MS)
+    manualDwellTimeRef.current = _processNumeric(manualDwellTime, MANUAL_DWELL_SECONDS)
+    autoDwellTimeRef.current = _processNumeric(autoDwellTime, AUTO_DWELL_SECONDS)
     dwellRemainingRef.current = autoDwellTimeRef.current
   }, [autoDwellTime, manualDwellTime, swipeDistanceThreshold, swipeTimeThreshold])
 
+  // camera default/fallback position setting effect
   useLayoutEffect(() => {
-    if (!!defaultPosition) setTransformData(defaultPositionRef.current, defaultPosition)
-    else setTransformData(defaultPositionRef.current, DEFAULT_POSITION)
+    const isValid = validate3DTransform(defaultPosition)
+    set3DTransform(isValid ? defaultPosition : DEFAULT_POSITION, defaultPositionRef.current)
   }, [defaultPosition])
 
+  // camera position offsetting setting effect
   useLayoutEffect(() => {
-    if (!!lookAtPosition) setTransformData(lookAtPositionRef.current, lookAtPosition)
-    else setTransformData(lookAtPositionRef.current, LOOKAT_POSITION)
-
-    isCameraOrientationSet.current = false
-  }, [lookAtPosition])
-
-  useLayoutEffect(() => {
-    if (!!offsetPosition) setTransformData(offsetPositionRef.current, offsetPosition)
-    else setTransformData(defaultPositionRef.current, OFFSET_POSITION)
+    const isValid: boolean = validate3DTransform(offsetPosition)
+    set3DTransform(isValid ? offsetPosition : OFFSET_POSITION, offsetPositionRef.current)
   }, [offsetPosition])
+
+  // camera forward vector setting effect
+  useLayoutEffect(() => {
+    const cameraForwardVector = validate3DTransform(forwardVector) ? forwardVector : CAMERA_FORWARD
+    set3DTransform(cameraForwardVector, cameraForwardRef.current)
+    isCameraForwardSetRef.current = false
+  }, [forwardVector])
 
   useEffect(() => {
     if (!domElement) return
@@ -153,7 +182,6 @@ const Carousel = ({
       const y: number = -(e.offsetY / size.height) * 2 + 1
       const deltaX: number = x - start.x
       const deltaY: number = y - start.y
-
       const deltaTime: number = Date.now() - start.time
       const isSwipe: boolean = (
         Math.abs(deltaX) > Math.abs(deltaY) &&
@@ -169,7 +197,7 @@ const Carousel = ({
           dwellRemainingRef.current = manualDwellTimeRef.current
           onSwipe?.(e)
         }
-      };
+      }
 
       finishPointer(e)
     }
@@ -183,7 +211,7 @@ const Carousel = ({
         domElement.releasePointerCapture?.(activePointerIdRef.current)
         activePointerIdRef.current = null
         pointerStartRef.current = null
-      };
+      }
 
       domElement.removeEventListener('pointerdown', onPointerDown)
       domElement.removeEventListener('pointerup', onPointerUp)
@@ -200,14 +228,14 @@ const Carousel = ({
     const positions = registry ? registry.getPositions() : []
     const promoted = registry ? registry.getPromoted() : null
 
-    if (isCameraOrientationSet.current === false) {
+    if (isCameraForwardSetRef.current === false) {
       _scratchLookAtRef.current.set(
-        camera.position.x + lookAtPositionRef.current.x,
-        camera.position.y + lookAtPositionRef.current.y,
-        camera.position.z + lookAtPositionRef.current.z
+        camera.position.x + cameraForwardRef.current.x,
+        camera.position.y + cameraForwardRef.current.y,
+        camera.position.z + cameraForwardRef.current.z
       )
       camera.lookAt(_scratchLookAtRef.current)
-      isCameraOrientationSet.current = true
+      isCameraForwardSetRef.current = true
     };
 
     if (!registry || positions.length === 0 || !promoted) {
@@ -218,11 +246,9 @@ const Carousel = ({
       )
       oldEasing.damp3(camera.position, _scratchPositionRef.current, 1, clampedDelta)
       return
-    };
+    }
 
-    if (targetIndexRef.current >= positions.length || targetIndexRef.current < 0) {
-      targetIndexRef.current = 0
-    };
+    if (targetIndexRef.current >= positions.length || targetIndexRef.current < 0) targetIndexRef.current = 0
 
     dwellRemainingRef.current -= clampedDelta
 
@@ -261,21 +287,16 @@ const Carousel = ({
       }
     }
 
-    // old logic
-    // if (currentEntry?.target?.isObject3D) {
-    //   getAABBCenterFast(currentEntry.target, _scratchCenterRef.current)
-    //   registry.refreshPosition(targetIndexRef.current, _scratchCenterRef.current)
-    //   nextPosition = _scratchCenterRef.current
-    // }
-
-    //new logic
     if (currentEntry?.target?.isObject3D) {
+      // calculate transform deltas
       const target = currentEntry.target
       const targetChanged = lastSampleTargetRef.current !== target
       const positionChanged = lastSamplePositionRef.current.distanceTo(target.position) > 1
-      const rotationChanged = lastSampleQuaternionRef.current.angleTo(target.quaternion) > 1
-      const scaleChanged = lastSampleScaleRef.current.distanceTo(target.scale) > 10e-2
-
+      const rotationChanged = lastSampleQuaternionRef.current.angleTo(target.quaternion) > EPSILON_10e2
+      const scaleChanged = lastSampleScaleRef.current.distanceTo(target.scale) > EPSILON_10e3
+      // If any delta is beyond its threshold, update registry and scratch center position
+      // As far as I've tested it's not necessary to throttle calling getAABBCenterFast,
+      // but I have not finished testing.
       if (targetChanged || positionChanged || rotationChanged || scaleChanged) {
         getAABBCenterFast(target, _scratchCenterRef.current)
         registry.refreshPosition(targetIndexRef.current, _scratchCenterRef.current)
@@ -283,39 +304,37 @@ const Carousel = ({
         lastSamplePositionRef.current.copy(target.position)
         lastSampleQuaternionRef.current.copy(target.quaternion)
         lastSampleScaleRef.current.copy(target.scale)
-      };
-
+      }
       nextPosition = _scratchCenterRef.current
     }
-    else {
-      nextPosition = positions[targetIndexRef.current] ?? positions[0]
-    }
+    else nextPosition = positions[targetIndexRef.current] ?? positions[0]
 
     _scratchPositionRef.current.set(
-      nextPosition.x + offsetPositionRef.current.x + sine,
-      nextPosition.y + offsetPositionRef.current.y + (-2 * sine),
-      nextPosition.z + offsetPositionRef.current.z + sine
+      nextPosition.x + offsetPositionRef.current.x - sine,
+      nextPosition.y + offsetPositionRef.current.y + (sine * -2),
+      nextPosition.z + offsetPositionRef.current.z + (sine * 1.1)
     )
-    oldEasing.damp3(camera.position, _scratchPositionRef.current, 1, clampedDelta)
+    oldEasing.damp3(camera.position, _scratchPositionRef.current, smoothTime, clampedDelta)
 
     const distanceToNextPosition = camera.position.distanceTo(nextPosition)
-    const proximity = remapClamp(distanceToNextPosition, outer, inner, 0, 1)
+    const proximity = remapClamp(distanceToNextPosition, aimStartDist, aimLockDist, 0, 1)
+    // The camera looks completely along its resting direction (which is forwardVector) when t1 = 0
     const t1 = easing.sineInOut(proximity)
-    const turnTime = 1 - proximity // 0.6 * (1 - proximity) + 0.15
+    const turnTime = 1 - proximity
 
-    restDirection[0] = lookAtPositionRef.current.x
-    restDirection[1] = lookAtPositionRef.current.y
-    restDirection[2] = lookAtPositionRef.current.z
+    restVector[0] = cameraForwardRef.current.x
+    restVector[1] = cameraForwardRef.current.y
+    restVector[2] = cameraForwardRef.current.z
 
-    vec3.normalize(restDirection, restDirection)
+    vec3.normalize(restVector, restVector)
 
-    aimDirection[0] = nextPosition.x - camera.position.x
-    aimDirection[1] = nextPosition.y - camera.position.y
-    aimDirection[2] = nextPosition.z - camera.position.z
+    aimVector[0] = nextPosition.x - camera.position.x
+    aimVector[1] = nextPosition.y - camera.position.y
+    aimVector[2] = nextPosition.z - camera.position.z
 
-    vec3.normalize(aimDirection, aimDirection)
-    quat.rotationTo(restQuat, cameraForward, restDirection)
-    quat.rotationTo(aimQuat, cameraForward, aimDirection)
+    vec3.normalize(aimVector, aimVector)
+    quat.rotationTo(restQuat, cameraForward, restVector)
+    quat.rotationTo(aimQuat, cameraForward, aimVector)
     quat.slerp(lookAtQuaternion, restQuat, aimQuat, t1)
 
     currentQuaternion[0] = camera.quaternion.x
@@ -323,7 +342,7 @@ const Carousel = ({
     currentQuaternion[2] = camera.quaternion.z
     currentQuaternion[3] = camera.quaternion.w
 
-    const t2 = 1 - Math.exp(-clampedDelta / (turnTime+1))
+    const t2 = 1 - Math.exp(-clampedDelta / (turnTime + 1))
     quat.slerp(currentQuaternion, currentQuaternion, lookAtQuaternion, t2)
 
     camera.quaternion.set(...currentQuaternion)

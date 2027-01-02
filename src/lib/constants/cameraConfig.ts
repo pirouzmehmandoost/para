@@ -1,15 +1,15 @@
-interface CameraConfigs {
+interface CameraConfig {
   INITIAL_POSITION: number[]
   NEAR: number
   FAR: number
   FOV: number
 }
 
-const cameraConfigs: CameraConfigs = {
+const cameraConfig: CameraConfig = {
   INITIAL_POSITION: [0, 666, 666],
   NEAR: 1,
   FAR: 480,
   FOV: 35,
 }
 
-export default cameraConfigs
+export default cameraConfig

@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import { notFound } from 'next/navigation'
-import type { Project } from '@/types/project'
-import { getProjectBySlug } from '@/db/projects'
+import type { Project } from '../../../../types/project'
+import { getProjectBySlug } from '../../../../db/projects'
 import ProjectDataModal from '../../../components/ui/modals/ProjectDataModal'
 
 interface ProjectPageProps {

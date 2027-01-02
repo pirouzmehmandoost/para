@@ -1,84 +1,102 @@
 import { Euler, Vector3 } from 'three'
-import type { Transform3 } from '../../types/Transform3'
+import type { TextureKey, StandardMaterialKey } from '../../types/textureKeys'
+import type { Transform3 } from '../../types/transform3'
 
-export function isNumberArray(value: unknown): value is number[] {
+// Returns true if a string is a valid texture map type.
+// Compared against all known texture map types for all Materials.
+export function validateTextureMapType(value: string): value is TextureKey {
+  switch (value) {
+    case 'alphaMap':
+    case 'anisotropyMap':
+    case 'aoMap':
+    case 'bumpMap':
+    case 'clearcoatMap':
+    case 'clearcoatNormalMap':
+    case 'clearcoatRoughnessMap':
+    case 'diffuseRoughnessMap':
+    case 'displacementMap':
+    case 'emissiveMap':
+    case 'envMap':
+    case 'iridescenceMap':
+    case 'iridescenceThicknessMap':
+    case 'lightMap':
+    case 'map':
+    case 'metalnessMap':
+    case 'normalMap':
+    case 'roughnessMap':
+    case 'sheenColorMap':
+    case 'sheenRoughnessMap':
+    case 'specularColorMap':
+    case 'specularIntensityMap':
+    case 'thicknessMap':
+    case 'transmissionMap':
+      return true
+  }
+  return false
+}
+
+export function validateStandardTextureMapType(value: string): value is StandardMaterialKey {
+  switch (value) {
+    case 'map':
+    case 'lightMap':
+    case 'aoMap':
+    case 'emissiveMap':
+    case 'bumpMap':
+    case 'normalMap':
+    case 'displacementMap':
+    case 'roughnessMap':
+    case 'metalnessMap':
+    case 'alphaMap':
+    case 'envMap':
+      return true
+  }
+  return false
+}
+
+export const validateString = (value: unknown): value is string =>
+  !!value && typeof value === 'string' && value.length > 0
+
+// returns true if a value number and not NaN or ±Infinity
+export function validateNumeric(value: unknown): value is number {
+  return typeof value === 'number' && value - value === 0
+}
+
+export function validate3NumberTuple(
+  value: unknown
+): value is [number, number, number] {
   if (!Array.isArray(value) || value.length !== 3) return false
-  for (let i = 0; i < 3; i++) {
-    const item = value[i]
-    if (
-      typeof item !== 'number' ||
-      Number.isNaN(item) ||
-      item === Infinity ||
-      item === -Infinity
-    ) return false
-  }
-  return true
+
+  const a = value[0]
+  const b = value[1]
+  const c = value[2]
+
+  return (
+    typeof a === 'number' &&
+    typeof b === 'number' &&
+    typeof c === 'number' &&
+    a - a === 0 &&
+    b - b === 0 &&
+    c - c === 0
+  )
 }
 
-// setTransformData defends against writing NaN and Infinity into values of target,
-// It does not guard against passing a target with those values.
-// Any that are NaN and Infinity may be overwritten, pending all conditions on value evaluate to true.
-export function setTransformData(
-  target: Vector3 | Euler,
-  value: Vector3 | Euler | Transform3 | [x: number, y: number, z: number]
-) {
-  if (!value || !target) return
-  else if (
-    isNumberArray(value) && value.length === 3 &&
-    (value[0] !== target.x || value[1] !== target.y || value[2] !== target.z)
-  ) {
-    target.set(value[0], value[1], value[2])
-  }
-  else if (
-    (
-      value instanceof Euler ||
-      value instanceof Vector3
-    ) &&
-    (
-      (
-        !Number.isNaN(value.x) && !(value.x === Infinity || value.x === -Infinity) &&
-        !Number.isNaN(value.y) && !(value.y === Infinity || value.y === -Infinity) &&
-        !Number.isNaN(value.z) && !(value.z === Infinity || value.z === -Infinity)
-      ) &&
-      (
-        value.x !== target.x ||
-        value.y !== target.y ||
-        value.z !== target.z
-      )
-    )
-  ) {
-    target.set(value.x, value.y, value.z)
-  }
-  else if (
-    ('x' in value && typeof (value as Transform3).x === 'number' && !Number.isNaN(value.x) && !(value.x === Infinity || value.x === -Infinity)) &&
-    ('y' in value && typeof (value as Transform3).y === 'number' && !Number.isNaN(value.y) && !(value.y === Infinity || value.y === -Infinity)) &&
-    ('z' in value && typeof (value as Transform3).z === 'number' && !Number.isNaN(value.z) && !(value.z === Infinity || value.z === -Infinity)) &&
-    (value.x !== target.x || value.y !== target.y || value.z !== target.z)
-  ) {
-    target.set(value.x, value.y, value.z)
-  }
+export function validateVector3Like(value: unknown): value is Transform3 {
+  if (!value || typeof value !== 'object') return false
+
+  const { x, y, z } = value as { x?: unknown; y?: unknown; z?: unknown }
+  return (
+    typeof x === 'number' &&
+    typeof y === 'number' &&
+    typeof z === 'number' &&
+    x - x === 0 &&
+    y - y === 0 &&
+    z - z === 0
+  )
 }
 
-export function validateTransformData(
-  value: Vector3 | Euler | Transform3 | number[]
-) {
-  if (!!!value) return false
-  else if (isNumberArray(value) && value.length === 3) return true
-  else if (
-    value instanceof Euler || value instanceof Vector3 ||
-    (
-      'x' in value && typeof (value as Transform3).x === 'number' &&
-      'y' in value && typeof (value as Transform3).y === 'number' &&
-      'z' in value && typeof (value as Transform3).z === 'number'
-    )
-  ) {
-    if (
-      !Number.isNaN(value.x) && !(value.x === Infinity || value.x === -Infinity) &&
-      !Number.isNaN(value.y) && !(value.y === Infinity || value.y === -Infinity) &&
-      !Number.isNaN(value.z) && !(value.z === Infinity || value.z === -Infinity)
-
-    ) return true
-    else return false
-  }
-  else return false
+export function validate3DTransform(
+  value: unknown
+): value is Transform3 | Vector3 | Euler | [number, number, number] {
+  if (!value || typeof value !== 'object') return false
+  return validateVector3Like(value) || validate3NumberTuple(value)
 }

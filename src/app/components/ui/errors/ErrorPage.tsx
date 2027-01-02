@@ -9,7 +9,13 @@ export default function ErrorPage() {
   return (
     <div className='not-found-container'>
       <p className='text-7xl'>Not Found</p>
-      <Link href='/' onClick={reset} className='appearance-none text-6xl text-inactive animate-pulse'>Return to Homepage</Link>
+      <Link
+        href='/'
+        onClick={reset}
+        className='appearance-none text-6xl text-inactive animate-pulse'
+      >
+        Return to Homepage
+      </Link>
     </div>
   )
 }

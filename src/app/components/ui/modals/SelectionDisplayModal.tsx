@@ -1,13 +1,13 @@
 'use client'
 
-import Link from 'next/link'
 import { useEffect, useMemo } from 'react'
+import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import type { Easing } from 'framer-motion'
 import { AnimatePresence, motion, useReducedMotion, Variants } from 'framer-motion'
-import { type Easing } from 'framer-motion'
-import useProjectStore from '@/app/stores/projectStore'
+import type { Project } from '../../../../types/project'
+import useProjectStore from '@stores/projectStore'
 import useSelection from '@stores/selectionStore'
-import type { Project } from '@/types/project'
 
 const reset = useSelection.getState().reset
 
@@ -48,7 +48,9 @@ const SelectionDisplayModal = () => {
   const shortDescription: string = focusedProject?.UIData.shortDescription ?? ''
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => { if (e.key == 'Escape' && showModal) reset() }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key == 'Escape' && showModal) reset()
+    }
 
     window.addEventListener('keydown', onKeyDown)
 
@@ -71,13 +73,22 @@ const SelectionDisplayModal = () => {
             exit='hidden'
             variants={variants.container}
           >
-            <motion.div variants={variants.item} className='w-fit h-fit text-3xl sm:text-3xl md:text-4xl lg:text-5xl'>
+            <motion.div
+              variants={variants.item}
+              className='w-fit h-fit text-3xl sm:text-3xl md:text-4xl lg:text-5xl'
+            >
               {displayName}
             </motion.div>
-            <motion.div variants={variants.item} className='w-fit h-fit text-xl sm:text-xl md:text-2xl lg:text-3xl text-nowrap'>
+            <motion.div
+              variants={variants.item}
+              className='w-fit h-fit text-xl sm:text-xl md:text-2xl lg:text-3xl text-nowrap'
+            >
               {shortDescription}
             </motion.div>
-            <motion.div variants={variants.item} className='w-fit h-fit'>
+            <motion.div
+              variants={variants.item}
+              className='w-fit h-fit'
+            >
               <Link href={`/projects/${focusedSlug}`}>
                 <div className='appearance-none w-fit h-fit text-2xl sm:text-2xl md:text-3xl lg:text-4xl text-neutral-600 cursor-pointer animate-pulse'>
                   View Details
