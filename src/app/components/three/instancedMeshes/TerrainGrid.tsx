@@ -30,7 +30,7 @@ interface TerrainGridProps {
   nodeName: string
   materialID?: string
   position?: Vector3 | Transform3 | [x: number, y: number, z: number]
-  rotation?: Transform3 | Euler | [x: number, y: number, z: number]
+  rotation?: Euler | Transform3 | [x: number, y: number, z: number]
   scaleFactor?: number
   rows?: number
   columns?: number
