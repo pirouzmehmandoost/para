@@ -37,7 +37,7 @@ const carouselOffsetPosition: Transform3 = { x: 0, y: 0, z: 180 }
 const carouselForward: Transform3 = { x: 0, y: 0, z: -1 }
 const carouselDefaultPosition: Transform3 = { x: 0, y: 50, z: 180 }
 
-const terrainGridPosition: Transform3 = { x: 0, y: 0, z: -80 }
+const terrainGridPosition: Transform3 = { x: 0, y: -15, z: -85 }
 const terrainGridRotation: Transform3 = { x: Math.PI / 2.5, y: 0, z: 0 }
 
 const SceneComposer = () => {
@@ -133,11 +133,11 @@ const SceneComposer = () => {
         materialID={'terrain'}
         rotation={terrainGridRotation}
         position={terrainGridPosition}
-        rows={3}
-        columns={3}
+        rows={4}
+        columns={4}
         rowSpacing={0.989}
         columnSpacing={0.9999}
-        scaleFactor={8.5}
+        scaleFactor={11}
       />
       <Carousel
         defaultPosition={carouselDefaultPosition}
@@ -149,7 +149,7 @@ const SceneComposer = () => {
         swipeDistanceThreshold={0.2}
         swipeTimeThreshold={600}
         aimStartDistance={360}
-        aimLockDistance={181}
+        aimLockDistance={190}
         travelSpeed={1}
       />
     </>
