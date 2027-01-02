@@ -7,17 +7,18 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { easing } from 'maath'
 import type { Transform3 } from '../../../../types/transform3'
-import type { MaterialStoreState } from '@stores/materialStore'
-import { eulerDistance, fitToPerspectiveCameraFrustum } from '@utils/animationUtils'
+import { eulerDistance, set3DTransform } from '@utils/animationUtils'
+import { fitToPerspectiveCameraFrustum } from '@utils/scaleUtils'
 import { easeMaterialProperties, copyShaderDefiningProperties } from '@utils/materialUtils'
 import { EPSILON_3e3, wrapNumber } from '@utils/numberUtils'
+import { validateString, validateNumeric } from '@utils/validation'
 import useMaterial from '@stores/materialStore'
 import useSelection from '@stores/selectionStore'
 import carouselConfig from '@constants/carouselConfig'
 import { physicalMaterialConfig } from '@constants/materialConfigs'
 
-const CAMERA_OFFSET_DISTANCE_Z: number = carouselConfig.OFFSET_POSITION.z
-const FOCUS_MODE_Z_OFFSET: number = 15
+const CAMERA_OFFSET_DISTANCE: number = carouselConfig.OFFSET_POSITION.z
+const POSITION_CONTROL_MODE_ENABLED_OFFSET: number = 15
 
 const POSITION_CONTROL_MODE: Record<string, string> = {
   ENABLED: 'ENABLED',
@@ -39,81 +40,125 @@ function _getRotationMode(
   return ROTATION_CONTROL_MODE.MANUAL
 }
 
+const _validateMaterialIDs = (
+  materialIDs: string[],
+  defaultMaterialID: string
+): materialIDs is string[] => {
+  let isValid: boolean = false
+  for (let i = 0; i < materialIDs.length; i++) {
+    if (!validateString(materialIDs[i])) return false
+    if (materialIDs[i] === defaultMaterialID) isValid = true
+  }
+  return isValid
+}
+
 interface ProjectMeshProps {
   defaultMaterialID: string
   materialIDs: string[]
   nodeName: string
   onClick?: (event: ThreeEvent<MouseEvent>) => void
   onMeshReady?: (arg: Mesh) => void
-  position: Transform3
-  rotation: Transform3
-  rotationSpeed: number
-  scale: number
+  position?: Vector3 | Transform3 | [x: number, y: number, z: number]
+  rotation?: Euler | Transform3 | [x: number, y: number, z: number]
+  rotationSpeed?: number
+  scale?: number
   url: string
   slug: string
 }
 
 const ProjectMesh = (props: ProjectMeshProps) => {
   const {
-    defaultMaterialID = 'matte_black',
-    materialIDs = ['matte_black'],
-    nodeName = '',
+    defaultMaterialID,
+    materialIDs,
+    nodeName,
     onClick = undefined,
     onMeshReady = undefined,
-    position: { x: px = 0, y: py = 0, z: pz = 0 },
-    rotation: { x: rx = 0, y: ry = 0, z: rz = 0 },
-    rotationSpeed = 0.5,
-    scale = 1,
-    url = '',
-    slug = '',
+    position,
+    rotation,
+    rotationSpeed,
+    scale,
+    slug,
+    url
   } = props
+  if (!validateString(url)) {
+    throw new Error(`ProjectMesh: "url" must be a valid non-empty string. Received ${JSON.stringify(url)}`)
+  }
+  if (!validateString(slug)) {
+    throw new Error(`ProjectMesh: "slug" must be a valid non-empty string. Received ${JSON.stringify(slug)}`)
+  }
+  if (!validateString(nodeName)) {
+    throw new Error(`ProjectMesh: "nodeName" must be a valid non-empty string. Received ${JSON.stringify(nodeName)}`)
+  }
+  if (!validateString(defaultMaterialID)) {
+    throw new Error(`ProjectMesh: "defaultMaterialID" must be a valid non-empty string. Received ${JSON.stringify(defaultMaterialID)}`)
+  }
+  if (!materialIDs?.length) {
+    throw new Error(`ProjectMesh: "materialIDS" must be a non-empty string[]. Received ${JSON.stringify(materialIDs)}`)
+  }
+  if (!_validateMaterialIDs(materialIDs, defaultMaterialID)) {
+    throw new Error(`ProjectMesh: "materialIDS" must contain valid strings and include "defaultMaterialID". Received ${JSON.stringify(materialIDs)}. defaultMaterialID: ${JSON.stringify(defaultMaterialID)}`)
+  }
 
-  const _scratchSizeRef = useRef<Vector3>(new Vector3(0, 0, 0))
+  const { nodes } = useGLTF(url, true, true)
+  const node = nodes[nodeName]
+  const geometry: BufferGeometry | null = node instanceof Mesh ? node.geometry : null
+
+  if (!geometry) {
+    throw new Error(`ProjectMesh: node "${nodeName}" is ${node ? `a ${node.type}, not a Mesh` : 'missing'}. Nodes: ${Object.keys(nodes).join(', ')}`)
+  }
 
   const camera: Camera | OrthographicCamera | PerspectiveCamera = useThree((state) => state.camera)
-  const { nodes } = useGLTF(url)
-  const mesh = nodes?.[nodeName] as Mesh | null
-  const geometry = mesh?.geometry as BufferGeometry | null
 
-  const meshRef = useRef<Mesh | null>(null)
-
+  const meshRef = useRef<Mesh>(null)
   const positionModeRef = useRef<string | null>(null)
   const rotationModeRef = useRef<string | null>(null)
-
-  const scaleRef = useRef<Vector3>(new Vector3(0, 0, 0))
-  const animatePositionRef = useRef<Vector3>(new Vector3(px, py, pz))
-  const defaultPositionRef = useRef<Vector3>(new Vector3(px, py, pz))
-
-  const animateRotationRef = useRef<Euler>(new Euler(rx, ry, rz))
-  const defaultRotationRef = useRef<Euler>(new Euler(rx, ry, rz))
-
-  const animateMaterialRef = useRef<MeshPhysicalMaterial>(new MeshPhysicalMaterial({ ...physicalMaterialConfig }))
   const targetMaterialRef = useRef<MeshPhysicalMaterial | null>(null)
   const targetMaterialIDRef = useRef<string | null>(null)
-
   const materialReadyRef = useRef<boolean>(false)
+
+  const _scratchSizeRef = useRef<Vector3 | null>(null)
+  _scratchSizeRef.current ??= new Vector3()
+  const animatePositionRef = useRef<Vector3 | null>(null)
+  animatePositionRef.current ??= new Vector3()
+  const defaultPositionRef = useRef<Vector3 | null>(null)
+  defaultPositionRef.current ??= new Vector3()
+  const animateRotationRef = useRef<Euler | null>(null)
+  animateRotationRef.current ??= new Euler()
+  const defaultRotationRef = useRef<Euler | null>(null)
+  defaultRotationRef.current ??= new Euler()
+  const animateMaterialRef = useRef<MeshPhysicalMaterial | null>(null)
+  animateMaterialRef.current ??= new MeshPhysicalMaterial({ ...physicalMaterialConfig })
+
+  const meshScale: number = validateNumeric(scale) ? scale : 1
+  const meshRotationSpeed: number = validateNumeric(rotationSpeed) ? rotationSpeed : 0.5
+
+  // group position and rotation.
+  useLayoutEffect(() => {
+    if (!meshRef.current || !defaultPositionRef.current) return
+    set3DTransform(position ? position : [0, 0, 0], meshRef.current.position)
+    set3DTransform(rotation ? rotation : [0, 0, 0], meshRef.current.rotation)
+    defaultPositionRef.current.set(
+      meshRef.current.position.x,
+      meshRef.current.position.y,
+      meshRef.current.position.z
+    )
+  }, [geometry, position, rotation])
+
 
   useLayoutEffect(() => {
     if (geometry && meshRef.current) meshRef.current.userData.slug = slug
   }, [geometry, slug])
 
   useLayoutEffect(() => {
-    if (geometry && meshRef.current) {
-      defaultPositionRef.current.set(px, py, pz)
-      meshRef.current.position.copy(defaultPositionRef.current)
-    }
-  }, [geometry, px, py, pz])
-
-  useLayoutEffect(() => {
-    const material: MeshPhysicalMaterial = animateMaterialRef.current
-    if (meshRef.current) {
+    const material: MeshPhysicalMaterial | null = animateMaterialRef.current
+    if (meshRef.current && meshRef.current?.material && animateMaterialRef.current instanceof MeshPhysicalMaterial) {
       meshRef.current.material = animateMaterialRef.current
     }
-    return () => material.dispose()
+    return () => material?.dispose()
   }, [])
 
   useLayoutEffect(() => {
-    if (!geometry || !meshRef.current || !meshRef.current?.geometry) return
+    if (!geometry || !meshRef.current || !meshRef.current?.geometry || !_scratchSizeRef.current) return
 
     if (!meshRef.current.geometry.boundingBox) {
       meshRef.current.geometry.computeBoundingBox()
@@ -125,15 +170,14 @@ const ProjectMesh = (props: ProjectMeshProps) => {
       fitToPerspectiveCameraFrustum(
         camera,
         _scratchSizeRef.current,
-        scaleRef.current,
         meshRef.current,
-        scale,
-        true,
+        meshScale,
+        false,
         0.08,
-        CAMERA_OFFSET_DISTANCE_Z
+        CAMERA_OFFSET_DISTANCE
       )
     }
-  }, [camera, geometry, scale])
+  }, [camera, geometry, meshScale])
 
   useEffect(() => {
     if (!meshRef.current || !geometry) return
@@ -150,7 +194,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
     smoothTime: number,
     frameDelta: number,
   ): void => {
-    if (!current) return
+    if (!current || !animateRotationRef.current) return
 
     if (rotationMode !== rotationModeRef.current) {
       animateRotationRef.current.copy(current)
@@ -188,7 +232,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
     smoothTime: number,
     frameDelta: number,
   ): void => {
-    if (!meshRef.current) return
+    if (!meshRef.current || !defaultPositionRef.current || !animatePositionRef.current) return
 
     if (positionMode !== positionModeRef.current) positionModeRef.current = positionMode
 
@@ -218,56 +262,54 @@ const ProjectMesh = (props: ProjectMeshProps) => {
     if (!meshRef.current || !nodeName?.length) return
 
     const clampedDelta: number = Math.min(delta, 0.08)
-    const materialStore: MaterialStoreState = useMaterial.getState()
-    const texturesReady: boolean = materialStore.texturesInitialized?.length > 0
+    const texturesReady: boolean = useMaterial.getState().texturesInitialized?.length > 0
     const { focusedSlug, autoRotationActive, focusedMaterialID, deltaRotation } = useSelection.getState()
     const isFocused: boolean = focusedSlug !== null && focusedSlug === slug
     const selectedMaterialID: string = isFocused && focusedMaterialID?.length ? focusedMaterialID : defaultMaterialID
-    const shouldMaterialPropertiesAnimate: boolean = materialIDs.length > 1
+    const rotationMode: string = _getRotationMode(isFocused, autoRotationActive)
+    const targetRotation: Euler | null = rotationMode === ROTATION_CONTROL_MODE.IDLE ? defaultRotationRef.current : animateRotationRef.current
+    const positionMode: string = isFocused ? POSITION_CONTROL_MODE.ENABLED : POSITION_CONTROL_MODE.DISABLED
 
-    const rotationMode = _getRotationMode(isFocused, autoRotationActive)
-    const targetRotation = rotationMode === ROTATION_CONTROL_MODE.IDLE ? defaultRotationRef.current : animateRotationRef.current
-
-    if (cam instanceof PerspectiveCamera) {
+    if (cam instanceof PerspectiveCamera && _scratchSizeRef.current) {
       fitToPerspectiveCameraFrustum(
         cam,
         _scratchSizeRef.current,
-        scaleRef.current,
         meshRef.current,
-        scale,
-        false,
+        meshScale,
+        true,
         clampedDelta,
-        CAMERA_OFFSET_DISTANCE_Z
+        CAMERA_OFFSET_DISTANCE
       )
     }
 
     updatePositionAnimation(
-      (isFocused ? POSITION_CONTROL_MODE.ENABLED : POSITION_CONTROL_MODE.DISABLED),
+      positionMode,
       0,
       0,
-      FOCUS_MODE_Z_OFFSET,
+      POSITION_CONTROL_MODE_ENABLED_OFFSET,
       (isFocused ? 1.5 : 1),
       clampedDelta
     )
 
-    updateRotationAnimation(
-      rotationMode,
-      meshRef.current.rotation,
-      targetRotation,
-      defaultRotationRef.current,
-      deltaRotation,
-      rotationSpeed,
-      (isFocused ? 1.5 : 1),
-      clampedDelta
-    )
+    if (targetRotation && defaultRotationRef.current) {
+      updateRotationAnimation(
+        rotationMode,
+        meshRef.current.rotation,
+        targetRotation,
+        defaultRotationRef.current,
+        deltaRotation,
+        meshRotationSpeed,
+        (isFocused ? 1.5 : 1),
+        clampedDelta
+      )
+    }
 
     if (!texturesReady) return
-    // one-shot
-    if (!materialReadyRef.current) {
-      const variants = useMaterial.getState().getSelectedMaterials(materialIDs)
-      const defaultMaterial: MeshPhysicalMaterial | MeshStandardMaterial | null = variants[defaultMaterialID]
+    // the one-shot below copies a store material into animateMaterialRef.current on the first frame when texturesReady evaluates to truthy.
+    if (!materialReadyRef.current && animateMaterialRef.current) {
+      const defaultMaterial: MeshPhysicalMaterial | MeshStandardMaterial | null = useMaterial.getState().getMaterial(defaultMaterialID)
 
-      if (defaultMaterial !== null && defaultMaterial instanceof MeshPhysicalMaterial) {
+      if (defaultMaterial instanceof MeshPhysicalMaterial) {
         animateMaterialRef.current.copy(defaultMaterial)
         animateMaterialRef.current.needsUpdate = true
         targetMaterialIDRef.current = defaultMaterialID
@@ -278,7 +320,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
     }
 
     if (selectedMaterialID !== targetMaterialIDRef.current) {
-      const targetMaterial: MeshPhysicalMaterial | MeshStandardMaterial | null = materialStore.getSelectedMaterials(materialIDs)[selectedMaterialID]
+      const targetMaterial: MeshPhysicalMaterial | MeshStandardMaterial | null = useMaterial.getState().getMaterial(selectedMaterialID)
 
       if (targetMaterial instanceof MeshPhysicalMaterial) {
         targetMaterialIDRef.current = selectedMaterialID
@@ -286,8 +328,8 @@ const ProjectMesh = (props: ProjectMeshProps) => {
       }
     }
 
-    if (shouldMaterialPropertiesAnimate && targetMaterialRef.current) {
-      easeMaterialProperties(animateMaterialRef.current, targetMaterialRef.current, 0.35, clampedDelta)
+    if (materialIDs.length > 1 && targetMaterialRef.current && animateMaterialRef.current) {
+      easeMaterialProperties(animateMaterialRef.current, targetMaterialRef.current, 0.4, clampedDelta)
       copyShaderDefiningProperties(targetMaterialRef.current, animateMaterialRef.current)
     }
   })
