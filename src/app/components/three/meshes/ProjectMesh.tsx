@@ -134,16 +134,12 @@ const ProjectMesh = (props: ProjectMeshProps) => {
 
   // group position and rotation.
   useLayoutEffect(() => {
-    if (!meshRef.current || !defaultPositionRef.current) return
+    if (!meshRef.current || !defaultPositionRef.current || !defaultRotationRef.current) return
     set3DTransform(position ? position : [0, 0, 0], meshRef.current.position)
     set3DTransform(rotation ? rotation : [0, 0, 0], meshRef.current.rotation)
-    defaultPositionRef.current.set(
-      meshRef.current.position.x,
-      meshRef.current.position.y,
-      meshRef.current.position.z
-    )
+    defaultPositionRef.current.set(meshRef.current.position.x, meshRef.current.position.y, meshRef.current.position.z)
+    defaultRotationRef.current.set(meshRef.current.rotation.x, meshRef.current.rotation.y, meshRef.current.rotation.z)
   }, [geometry, position, rotation])
-
 
   useLayoutEffect(() => {
     if (geometry && meshRef.current) meshRef.current.userData.slug = slug
