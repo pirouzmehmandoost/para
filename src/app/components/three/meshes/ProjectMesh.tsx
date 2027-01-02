@@ -132,7 +132,7 @@ const ProjectMesh = (props: ProjectMeshProps) => {
   const meshScale: number = validateNumeric(scale) ? scale : 1
   const meshRotationSpeed: number = validateNumeric(rotationSpeed) ? rotationSpeed : 0.5
 
-  // group position and rotation.
+  // position and rotation effect.
   useLayoutEffect(() => {
     if (!meshRef.current || !defaultPositionRef.current || !defaultRotationRef.current) return
     set3DTransform(position ? position : [0, 0, 0], meshRef.current.position)
