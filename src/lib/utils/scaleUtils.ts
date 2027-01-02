@@ -53,7 +53,7 @@ const _setCameraAxes = (
 export const fitToPerspectiveCameraFrustum = (
   camera: PerspectiveCamera,
   size: Vector3, // bounding box dimensions of target. 
-  target: Mesh | Group | LineSegments,
+  target: Mesh | Group,
   multiplier: number, // multiplier for adjusting scale.
   damping: boolean = false,
   frameDelta: number = 0.08, // ignored when damping === false
@@ -74,7 +74,7 @@ export const fitToPerspectiveCameraFrustum = (
 
   _fitScale.set(scaleFactor, scaleFactor, scaleFactor)
 
-  if (target.scale.distanceTo(_fitScale) > EPSILON_1e7 && !(target instanceof LineSegments)) {
+  if (target.scale.distanceTo(_fitScale) > EPSILON_1e7) {
     const state = _setScaleSprings(target)
 
     if (damping) {
@@ -87,28 +87,6 @@ export const fitToPerspectiveCameraFrustum = (
     }
     target.scale.set(state.value[0], state.value[1], state.value[2])
   }
-}
-
-// Returns the uniform scale at which an object of the given size fills the smaller of the camera's visible width and height, at the given distance.
-// Returns null when distance is not between camera.near and camera.far.
-export const getFrustumFitScale = (
-  camera: PerspectiveCamera,
-  size: Vector3, // bounding box dimensions of target. 
-  multiplier: number, // multiplier for adjusting scale.
-  distance: number,  // distance from the camera, along its forward axis, at which target is fitted.
-): number | null => {
-  if (!validateNumeric(distance) || distance <= camera.near || distance >= camera.far) {
-    console.warn(`getFrustumFitScale(): distance must be ${camera.near} < distance < ${camera.far}. Received: ${distance}`)
-    return null
-  }
-
-  const maxBoundingBoxDimension: number = Math.max(size.x, size.y)
-  const verticalFOVinRadians: number = (camera.fov * Math.PI) / 180
-  const visibleHeight: number = 2 * Math.tan(verticalFOVinRadians / 2) * distance
-  const visibleWidth: number = visibleHeight * camera.aspect
-  const minFrustumDimension: number = Math.min(visibleHeight, visibleWidth)
-
-  return multiplier * minFrustumDimension / (maxBoundingBoxDimension > 0 ? maxBoundingBoxDimension : 1)
 }
 
 // Returns the largest uniform scale at which a rotated box is entirely inside the camera's frustum, times multiplier.
@@ -156,7 +134,7 @@ export const getOrientedFrustumFitScale = (
   return multiplier * Math.min(distance / edgeReach, maxDepthReach / depthReach)
 }
 
-// Returns the smallest uniform scale at which a background covers the camera's whole view, times multiplier.
+// Returns the smallest uniform scale at which a target object covers the camera's whole view, times multiplier.
 // The view is measured at distance, where it is widest. Pass the largest distance at which target's borders can still be seen, such as fog.far.
 // The camera can move sideways, so target must also cover the view when the view's center is not at target's center.
 // Returns null when distance is not between camera.near and camera.far, or when the scale is not a number greater than 0.
@@ -190,37 +168,4 @@ export const getFrustumCoverScale = (
     return null
   }
   return scale
-}
-
-// Sets the uniform scale of the target.
-// damping === true: moves target.scale one frame closer to scale. Call it every frame.
-// damping === false: sets target.scale to scale immediately.
-export const setUniformScale = (
-  target: Mesh | Group,
-  scale: number,
-  damping: boolean = false,
-  smoothTime: number = 0.3, // ignored when damping === false
-  frameDelta: number = 0.08, // ignored when damping === false
-): void => {
-
-  if (!validateNumeric(scale)) {
-    console.warn(`setUniformScale() received invalid scale: ${scale}`)
-    return
-  }
-
-  _fitScale.set(scale, scale, scale)
-
-  if (target.scale.distanceTo(_fitScale) > EPSILON_1e7) {
-    const state = _setScaleSprings(target)
-
-    if (damping) {
-      _scaleTarget[0] = _scaleTarget[1] = _scaleTarget[2] = scale
-      spring3.damp(state, _scaleTarget, smoothTime, frameDelta)
-    }
-    else {
-      state.value[0] = state.value[1] = state.value[2] = scale
-      state.velocity[0] = state.velocity[1] = state.velocity[2] = 0
-    }
-    target.scale.set(state.value[0], state.value[1], state.value[2])
-  }
 }
